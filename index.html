@@ -2,7 +2,7 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Doppo</title>
     <link rel="stylesheet" href="/src/styles.css" />
     <script type="module" src="/src/main.ts" defer></script>
@@ -83,7 +83,8 @@
         <label for="sync-token">Token (só para endereço https)</label>
         <input id="sync-token" type="password" autocomplete="off" spellcheck="false" />
         <p class="muted" id="sync-token-hint">
-          Com endereço SSH (<code>git@…</code>) o Doppo usa a sua chave SSH e o ssh-agent, como no terminal.
+          <span id="sync-token-ssh">Com endereço SSH (<code>git@…</code>) o Doppo usa a sua chave SSH e o ssh-agent, como no terminal.</span>
+          <span id="sync-token-embedded" hidden>Aqui o Doppo usa o Git embutido: use o endereço <code>https://</code> do repositório e um token.</span>
           No GitHub, o token é um <em>fine-grained token</em> com permissão <em>Contents: read and write</em> só no repo das notas.
         </p>
         <fieldset class="sync-auto">

@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "./storage";
+import { isAndroid } from "./android";
 
 interface SyncReport {
   committed: boolean;
@@ -16,6 +17,8 @@ interface SyncStatus {
   isRepo: boolean;
   remote: string | null;
   branch: string | null;
+  /** "git" (o do sistema) ou "libgit2" (embutida, sem SSH: use https + token). */
+  engine: "git" | "libgit2";
 }
 
 interface SyncConfig {
@@ -131,7 +134,17 @@ export function setupSync(hooks: SyncHooks) {
     $("sync-git-missing").hidden = st.gitAvailable;
     remoteInput.value = cfg.remote;
     tokenInput.value = "";
-    tokenInput.placeholder = cfg.hasToken ? "token salvo (deixe vazio para manter; digite - para apagar)" : "vazio = usar SSH";
+    const embedded = st.engine === "libgit2";
+    tokenInput.placeholder = cfg.hasToken
+      ? "token salvo (deixe vazio para manter; digite - para apagar)"
+      : embedded
+        ? "obrigatório: cole o token aqui"
+        : "vazio = usar SSH";
+    remoteInput.placeholder = embedded
+      ? "https://github.com/usuario/notas.git"
+      : "git@github.com:usuario/notas.git  ou  https://github.com/usuario/notas.git";
+    $("sync-token-ssh").hidden = embedded;
+    $("sync-token-embedded").hidden = !embedded;
     onOpenInput.checked = cfg.onOpen;
     onCloseInput.checked = cfg.onClose;
     intervalInput.value = String(cfg.intervalMinutes);
@@ -181,6 +194,21 @@ export function setupSync(hooks: SyncHooks) {
       syncNow();
     }
   }, true);
+
+  // No celular o app não "fecha": vai para o fundo. Sincroniza ao sair e ao voltar.
+  if (isAndroid()) {
+    let leftAt = 0;
+    document.addEventListener("visibilitychange", async () => {
+      if (!config?.remote) return;
+      if (document.visibilityState === "hidden") {
+        leftAt = Date.now();
+        if (config.onClose) syncNow(true);
+        else await hooks.beforeSync();
+      } else if (config.onOpen && Date.now() - leftAt > 60_000) {
+        syncNow(true);
+      }
+    });
+  }
 
   // Ao fechar a janela: espera o sync (no máximo 20 s) e fecha.
   (async () => {

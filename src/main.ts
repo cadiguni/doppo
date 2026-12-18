@@ -5,6 +5,7 @@ import { setupHelp } from "./help";
 import { createEditor } from "./editor";
 import { toggleTask } from "./tasks";
 import { setupSync } from "./sync";
+import { isAndroid, needsFilesAccess, onSharedText, requestFilesAccess, setupSwipe, suggestedVault } from "./android";
 
 // ---------- elementos ----------
 
@@ -507,7 +508,7 @@ async function showVaultLocation() {
 btnVault.onclick = async () => {
   try {
     await saveNow();
-    const root = await storage.chooseVault();
+    const root = isAndroid() ? await chooseVaultAndroid() : await storage.chooseVault();
     if (root === null) return;
     closeNote();
     expanded.clear();
@@ -520,6 +521,21 @@ btnVault.onclick = async () => {
     showError(err);
   }
 };
+
+/** No Android não há seletor de pastas: digita o caminho (com uma sugestão pronta). */
+async function chooseVaultAndroid(): Promise<string | null> {
+  const path = await ask(
+    "Pasta das notas. A sugestão fica em Documents, visível para outros apps (gerenciador de arquivos, Obsidian). Deixe vazio para voltar à pasta interna do app.",
+    suggestedVault(),
+  );
+  if (path === null) return null;
+  if (needsFilesAccess(path.trim())) {
+    requestFilesAccess();
+    await ask('Permita "Acesso a todos os arquivos" para o Doppo na tela que abriu, volte e toque em "Trocar pasta" de novo.');
+    return null;
+  }
+  return storage.useVault(path.trim());
+}
 
 // ---------- nota rápida ----------
 
@@ -544,6 +560,28 @@ async function quickNote() {
 }
 
 storage.onQuickNote(quickNote);
+
+// ---------- compartilhar (Android) ----------
+
+/** Texto compartilhado de outro app vira uma nota em "Compartilhadas/". */
+onSharedText(async ({ title, text }) => {
+  try {
+    await saveNow();
+    const firstLine = text.split("\n").find((l) => l.trim()) ?? "";
+    const name =
+      cleanName((title || firstLine).replace(/^#+\s*/, "").replace(/[/]/g, "-").slice(0, 60)) ||
+      new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", "h");
+    await refreshTree();
+    const path = uniquePath(`Compartilhadas/${withMd(name)}`);
+    await storage.writeNote(path, title ? `# ${title}\n\n${text}\n` : `${text}\n`);
+    await refreshTree();
+    mode = "edit";
+    await openNote(path);
+    editor.cursorToEnd();
+  } catch (err) {
+    showError(err);
+  }
+});
 
 // ---------- busca ----------
 
@@ -646,6 +684,7 @@ $("btn-search").onclick = () => openSearch();
 const help = setupHelp($("help"), $("help-body"), $("help-close"));
 $("btn-help").onclick = () => help.open();
 $("btn-menu").onclick = () => app.classList.toggle("show-sidebar");
+setupSwipe(app);
 btnToggle.onclick = () => setMode(mode === "edit" ? "preview" : "edit");
 
 // Clicar no vazio da árvore volta o alvo para a raiz.

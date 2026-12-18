@@ -2,7 +2,16 @@ node_modules
 dist
 dist-linux
 src-tauri/target
-src-tauri/gen
+src-tauri/gen/schemas
+dist-android
+# Projeto Android: entra no build, mas sem o que é gerado ou secreto
+src-tauri/gen/android/**/build
+src-tauri/gen/android/.gradle
+src-tauri/gen/android/local.properties
+src-tauri/gen/android/keystore.properties
+src-tauri/gen/android/app/src/main/jniLibs
+src-tauri/gen/android/app/src/main/assets/tauri.conf.json
+*.jks
 .git
 .vscode
 .idea
