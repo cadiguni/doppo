@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Doppo</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="sidebar">
+        <header class="sidebar-header">
+          <span class="brand">Doppo</span>
+          <div class="actions">
+            <button id="btn-new-note" title="Nota nova (Ctrl+N)">＋ Nota</button>
+            <button id="btn-new-folder" title="Pasta nova">＋ Pasta</button>
+            <button id="btn-search" title="Buscar (Ctrl+P)">🔍</button>
+          </div>
+        </header>
+        <nav id="tree" aria-label="Notas"></nav>
+        <footer id="vault-location" class="muted"></footer>
+      </aside>
+
+      <main id="main">
+        <header class="note-header">
+          <button id="btn-menu" class="only-mobile" title="Notas">☰</button>
+          <span id="note-path" class="muted">Nenhuma nota aberta</span>
+          <span id="save-status" class="muted"></span>
+          <div class="actions">
+            <button id="btn-toggle" title="Editor / prévia (Ctrl+E)" disabled>Prévia</button>
+          </div>
+        </header>
+        <textarea id="editor" spellcheck="false" placeholder="Escreva em Markdown..." hidden></textarea>
+        <article id="preview" class="markdown" hidden></article>
+        <div id="empty" class="empty">
+          <p>Abra uma nota na lateral ou crie uma com <kbd>Ctrl</kbd>+<kbd>N</kbd>.</p>
+        </div>
+      </main>
+    </div>
+
+    <div id="search" class="overlay" hidden>
+      <div class="panel">
+        <input id="search-input" placeholder="Buscar por título ou conteúdo..." autocomplete="off" />
+        <ul id="search-results"></ul>
+      </div>
+    </div>
+
+    <div id="dialog" class="overlay" hidden>
+      <form class="panel" id="dialog-form">
+        <label id="dialog-label" for="dialog-input"></label>
+        <input id="dialog-input" autocomplete="off" />
+        <div class="actions">
+          <button type="button" id="dialog-cancel">Cancelar</button>
+          <button type="submit" id="dialog-ok" class="primary">OK</button>
+        </div>
+      </form>
+    </div>
+
+    <ul id="context-menu" class="menu" hidden></ul>
+  </body>
+</html>

@@ -1,0 +1,66 @@
+# Roadmap do Doppo
+
+Princípios que valem para tudo:
+
+1. **As notas são do usuário.** Markdown puro em pastas. Se o Doppo sumir amanhã, as notas continuam legíveis.
+2. **Offline primeiro.** Nada depende de internet; sync é um extra.
+3. **Rápido.** Abrir o app e começar a escrever em menos de 1 segundo.
+4. **Simples.** Sem login, sem conta, sem configuração obrigatória.
+
+## v0.1 — Esqueleto (este PR)
+
+- [x] App Tauri 2 + TypeScript rodando no Linux e no navegador
+- [x] Cofre em `~/Doppo` (ou `DOPPO_VAULT`), criado na primeira execução
+- [x] Árvore de pastas e notas, criar / renomear / mover / apagar
+- [x] Editor Markdown com prévia e salvamento automático
+- [x] Busca por título e conteúdo (`Ctrl+P`), sem diferenciar acentos
+- [x] Atalhos: nota nova, busca, editor/prévia, salvar
+- [x] Layout que funciona no celular (lateral recolhível)
+- [x] Testes do backend (leitura/gravação, caminhos fora do cofre recusados)
+
+## v0.2 — Uso diário
+
+- [ ] Editor melhor: CodeMirror 6 com realce de Markdown (títulos, listas, código)
+- [ ] Checkbox clicável na prévia (`- [ ]` vira `- [x]` no arquivo)
+- [ ] Escolher a pasta do cofre pela interface (e lembrar a escolha)
+- [ ] Arrastar e soltar notas entre pastas
+- [ ] Recarregar a árvore quando arquivos mudam fora do app (watcher)
+- [ ] Atalho global para abrir o Doppo / nota rápida de qualquer lugar
+- [ ] Ícone e identidade visual próprios
+
+## v0.3 — Sync com Git
+
+- [ ] Inicializar o cofre como repositório Git
+- [ ] Botão "Sincronizar": commit automático + pull + push para um remoto privado
+- [ ] Sync automático opcional (ao abrir, ao fechar, a cada X minutos)
+- [ ] Tratamento de conflitos simples (manter as duas versões e avisar)
+- [ ] Configuração de remoto e credenciais (SSH ou token)
+
+## v0.4 — Android de verdade
+
+- [ ] Build e teste do APK
+- [ ] Escolher pasta no armazenamento do celular
+- [ ] Sync Git no Android
+- [ ] Compartilhar texto de outros apps para o Doppo (vira nota)
+- [ ] Ajustes de toque: deslizar para abrir a lateral, botões maiores
+
+## v0.5 — Migração
+
+- [ ] Importador do Evernote (`.enex` → `.md`, mantendo cadernos como pastas)
+- [ ] Importador do OneNote (via exportação / Microsoft Graph)
+- [ ] Imagens e anexos (pasta `_anexos` ao lado da nota)
+
+## Depois
+
+- [ ] Links entre notas (`[[Nome da nota]]`) e lista de "mencionado em"
+- [ ] Tags (`#tag`) com filtro
+- [ ] Notas fixadas e recentes
+- [ ] Modo navegador com cofre real (File System Access API ou servidor próprio)
+- [ ] Servidor próprio opcional para sync sem Git
+- [ ] Integração com IA (busca semântica, resumo) usando os próprios arquivos
+
+## Decisões tomadas
+
+- **Stack:** Tauri 2 + TypeScript (Vite, sem framework de UI por enquanto). Flutter foi considerado; Tauri ganhou por reaproveitar JS/TS, gerar apps menores e rodar a mesma interface no navegador.
+- **Formato:** um arquivo `.md` por nota; pastas do sistema = pastas do app.
+- **Ocultos:** tudo que começa com `.` é ignorado (`.git`, `.obsidian`...), então o cofre pode ser aberto também no Obsidian.
