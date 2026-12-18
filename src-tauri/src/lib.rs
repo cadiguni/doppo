@@ -4,11 +4,12 @@
 //! Todos os comandos recebem caminhos relativos ao cofre, com `/` como
 //! separador, e recusam qualquer caminho que tente sair dele.
 
+mod sync;
 mod vault;
 mod watcher;
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -24,6 +25,8 @@ struct AppState {
     watcher: Mutex<Option<notify::RecommendedWatcher>>,
     /// Ação pedida na linha de comando, entregue à interface quando ela carrega.
     startup_action: Mutex<Option<String>>,
+    /// Uma sincronização por vez: a segunda espera a primeira terminar.
+    sync_lock: Arc<Mutex<()>>,
 }
 
 /// Preferências salvas em `~/.config/dev.cadiguni.doppo/config.json`.
@@ -31,6 +34,33 @@ struct AppState {
 struct Config {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     vault: Option<PathBuf>,
+    #[serde(default)]
+    sync: SyncSettings,
+}
+
+/// Preferências de sincronização. O endereço do remoto fica no próprio
+/// repositório (`git remote`), não aqui.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct SyncSettings {
+    /// Token para HTTPS (GitHub, GitLab...). Vazio = usa SSH / credenciais do git.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    token: String,
+    on_open: bool,
+    on_close: bool,
+    /// A cada quantos minutos sincronizar sozinho (0 = desligado).
+    interval_minutes: u32,
+}
+
+impl Default for SyncSettings {
+    fn default() -> Self {
+        Self {
+            token: String::new(),
+            on_open: true,
+            on_close: true,
+            interval_minutes: 0,
+        }
+    }
 }
 
 fn config_path(app: &AppHandle) -> Option<PathBuf> {
@@ -53,7 +83,14 @@ fn save_config(app: &AppHandle, config: &Config) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(path, serde_json::to_string_pretty(config)?)
+    std::fs::write(&path, serde_json::to_string_pretty(config)?)?;
+    // Pode conter o token do Git: só o dono lê.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(())
 }
 
 fn start_watcher(app: &AppHandle, state: &AppState, root: &Path) {
@@ -155,6 +192,80 @@ fn all_notes(state: State<AppState>) -> CmdResult<Vec<NoteContent>> {
     with_vault(&state, |v| v.all_notes())
 }
 
+// ---------- sincronização (Git) ----------
+
+/// O que a tela de sincronização mostra e edita.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SyncConfig {
+    remote: String,
+    /// Na leitura só diz se há token salvo; o valor não volta para a interface.
+    has_token: bool,
+    /// Na gravação: `None` mantém o token atual, `Some("")` apaga.
+    #[serde(default, skip_serializing)]
+    token: Option<String>,
+    on_open: bool,
+    on_close: bool,
+    interval_minutes: u32,
+}
+
+fn vault_dir(state: &State<AppState>) -> CmdResult<PathBuf> {
+    with_vault(state, |v| Ok(v.root().to_path_buf()))
+}
+
+#[tauri::command]
+fn sync_status(state: State<AppState>) -> CmdResult<sync::SyncStatus> {
+    let dir = vault_dir(&state)?;
+    Ok(sync::Git::new(&dir, None).status())
+}
+
+#[tauri::command]
+fn get_sync_config(app: AppHandle, state: State<AppState>) -> CmdResult<SyncConfig> {
+    let dir = vault_dir(&state)?;
+    let settings = load_config(&app).sync;
+    Ok(SyncConfig {
+        remote: sync::Git::new(&dir, None).remote_url().unwrap_or_default(),
+        has_token: !settings.token.is_empty(),
+        token: None,
+        on_open: settings.on_open,
+        on_close: settings.on_close,
+        interval_minutes: settings.interval_minutes,
+    })
+}
+
+#[tauri::command]
+fn set_sync_config(app: AppHandle, state: State<AppState>, config: SyncConfig) -> CmdResult<()> {
+    let dir = vault_dir(&state)?;
+    sync::Git::new(&dir, None).set_remote(&config.remote)?;
+    let mut saved = load_config(&app);
+    if let Some(token) = config.token {
+        saved.sync.token = token.trim().to_string();
+    }
+    saved.sync.on_open = config.on_open;
+    saved.sync.on_close = config.on_close;
+    saved.sync.interval_minutes = config.interval_minutes;
+    save_config(&app, &saved).map_err(|e| e.to_string())
+}
+
+/// Commit + pull + push. Roda fora da thread principal para não travar a janela.
+#[tauri::command]
+async fn sync_now(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    stamp: String,
+) -> CmdResult<sync::SyncReport> {
+    let dir = vault_dir(&state)?;
+    let token = load_config(&app).sync.token;
+    let lock = state.sync_lock.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let token = (!token.is_empty()).then_some(token.as_str());
+        sync::Git::new(&dir, token).sync(&stamp)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Pasta padrão do cofre:
 /// - `DOPPO_VAULT`, se definida;
 /// - a pasta escolhida na interface (config.json);
@@ -244,6 +355,7 @@ pub fn run() {
                 vault: Mutex::new(vault),
                 watcher: Mutex::new(None),
                 startup_action: Mutex::new(startup_action),
+                sync_lock: Arc::new(Mutex::new(())),
             });
             start_watcher(&handle, &app.state::<AppState>(), &root);
 
@@ -267,6 +379,10 @@ pub fn run() {
             rename_entry,
             delete_entry,
             all_notes,
+            sync_status,
+            get_sync_config,
+            set_sync_config,
+            sync_now,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Doppo");

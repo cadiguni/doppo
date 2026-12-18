@@ -4,7 +4,7 @@ App pessoal de notas, rápido e offline. O nome vem de Doppo Kunikida, que anota
 
 - **Notas são arquivos Markdown** (`.md`) numa pasta comum, com pastas e subpastas. Nada de banco de dados nem formato fechado: dá para abrir com qualquer editor, ler com IA e versionar com Git.
 - **Offline-first, sem login.** Abre e funciona, como um bloco de notas.
-- **Sync via Git privado** (planejado): a pasta de notas é um repositório, e o app faz pull/push.
+- **Sync via Git privado:** a pasta de notas é um repositório, e o botão *Sincronizar* faz commit, pull e push. Veja [Sincronização](#sincronização-com-git).
 - **Um código, três lugares:** Linux (desktop), Android e navegador.
 
 ## Por que Tauri 2 + TypeScript
@@ -26,11 +26,13 @@ index.html, src/        Interface (TypeScript + Vite)
   main.ts               Árvore de pastas (com arrastar e soltar), prévia, busca, atalhos
   editor.ts             Editor CodeMirror 6 (realce de Markdown, caixinhas de tarefa)
   tasks.ts              Marcar / desmarcar `- [ ]` no texto
+  sync.ts               Barra e configuração da sincronização, sync automático
   storage.ts            Camada de armazenamento: Tauri (arquivos) ou navegador (localStorage)
 src-tauri/              Backend Tauri (Rust)
   src/vault.rs          Leitura/gravação das notas no disco (com testes)
   src/lib.rs            Comandos expostos à interface, configuração, atalho global
   src/watcher.rs        Percebe mudanças feitas fora do app (outro editor, git pull)
+  src/sync.rs           Sincronização com Git: commit, pull, push e conflitos (com testes)
 docs/ROADMAP.md         O que vem depois
 Dockerfile              Ambiente de build reproduzível (gera .deb/.rpm/AppImage)
 ```
@@ -47,6 +49,26 @@ Arquivos e pastas que começam com `.` (como `.git`) ficam ocultos no app.
 
 Se uma nota ou pasta mudar por fora (outro editor, gerenciador de arquivos, `git pull`), o Doppo atualiza a árvore e a nota aberta sozinho. Se você estiver editando a mesma nota naquele momento, a sua versão vale e o app avisa.
 
+## Sincronização com Git
+
+O Doppo usa o `git` instalado no sistema (o pacote .rpm/.deb já puxa ele como dependência). As chaves SSH e o ssh-agent que você usa no terminal valem para o app também.
+
+1. Crie um repositório **privado** vazio (GitHub, GitLab, Gitea no seu servidor...).
+2. No Doppo, clique em **⚙** ao lado de *Sincronizar* e cole o endereço:
+   - **SSH** (recomendado): `git@github.com:usuario/notas.git`. Precisa da sua chave no ssh-agent (o GNOME já faz isso) e cadastrada no GitHub.
+   - **HTTPS + token**: `https://github.com/usuario/notas.git` e um token. No GitHub, crie um *fine-grained token* só para o repo das notas, com *Contents: read and write*. O token fica em `~/.config/dev.cadiguni.doppo/config.json` (só o seu usuário lê) e nunca vai para o `.git/config`.
+3. **Salvar e sincronizar.** Na primeira vez a pasta vira um repositório (`git init`) e as notas sobem.
+
+Na outra máquina, faça o mesmo apontando para o mesmo repositório: as notas das duas se juntam.
+
+**O que o botão faz:** commit de tudo que mudou (`Doppo: <máquina> <data>`), `fetch` + merge do remoto, `push`. Se alguém enviou algo no meio, ele tenta de novo.
+
+**Conflitos:** se a mesma nota mudou nas duas máquinas, nada se perde. A versão desta máquina fica no lugar e a outra vira `Nota (conflito 2026-12-18 21h30).md` ao lado; o rodapé avisa. Junte o que quiser e apague a cópia. Se uma nota foi apagada numa máquina e editada na outra, a editada vence.
+
+**Automático** (na mesma tela ⚙): ao abrir (ligado), ao fechar (ligado; espera até 20 s antes de fechar) e a cada X minutos (desligado por padrão).
+
+Sem remoto configurado, *Sincronizar* só faz o commit local, o que já dá um histórico de versões das notas.
+
 ## Atalhos
 
 | Atalho | Ação |
@@ -60,6 +82,7 @@ Se uma nota ou pasta mudar por fora (outro editor, gerenciador de arquivos, `git
 | `Tab` / `Shift+Tab` | Recuar / desrecuar item de lista |
 | `Ctrl+E` | Alternar editor / prévia |
 | `Ctrl+S` | Salvar (também salva sozinho ao parar de digitar) |
+| `Ctrl+Shift+S` | Sincronizar com o Git |
 | Botão direito na árvore | Renomear / mover, apagar, criar dentro da pasta |
 
 Para mover notas e pastas, **arraste** para outra pasta (ou para o espaço vazio da lateral, para ir para a raiz). Segurar em cima de uma pasta fechada abre ela. Também dá para renomear usando `/`: `Linux/Docker` move a nota para a pasta `Linux`.

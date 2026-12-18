@@ -172,6 +172,58 @@ input {
   outline-offset: -1px;
 }
 
+.sync-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 0;
+  border-top: 1px solid var(--line);
+}
+.sync-bar + .sidebar-footer {
+  border-top: none;
+}
+#sync-status {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#sync-status.error {
+  color: var(--danger);
+}
+#btn-sync.busy {
+  opacity: 0.6;
+}
+.sync-panel p {
+  margin: 0;
+}
+.sync-panel label {
+  font-size: 0.9em;
+}
+.sync-panel code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+.error-text {
+  color: var(--danger);
+}
+.sync-auto {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+}
+.sync-auto input[type="checkbox"] {
+  width: auto;
+}
+.sync-auto input[type="number"] {
+  width: 5em;
+  padding: 2px 6px;
+}
+
 .sidebar-footer {
   display: flex;
   align-items: center;

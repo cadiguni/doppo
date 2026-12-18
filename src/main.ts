@@ -4,6 +4,7 @@ import { storage, type Entry, type NoteContent } from "./storage";
 import { setupHelp } from "./help";
 import { createEditor } from "./editor";
 import { toggleTask } from "./tasks";
+import { setupSync } from "./sync";
 
 // ---------- elementos ----------
 
@@ -454,7 +455,7 @@ async function deleteEntry(entry: Entry) {
 
 // ---------- mudanças feitas por fora (outro editor, git pull...) ----------
 
-storage.onExternalChange(async (paths) => {
+async function reloadFromDisk(paths: string[]) {
   try {
     await refreshTree();
     if (!currentPath) return;
@@ -483,6 +484,15 @@ storage.onExternalChange(async (paths) => {
   } catch (err) {
     showError(err);
   }
+}
+
+storage.onExternalChange(reloadFromDisk);
+
+// ---------- sincronização (Git) ----------
+
+setupSync({
+  beforeSync: saveNow,
+  afterSync: () => reloadFromDisk([]),
 });
 
 // ---------- pasta do cofre ----------

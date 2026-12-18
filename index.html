@@ -19,6 +19,11 @@
           </div>
         </header>
         <nav id="tree" aria-label="Notas"></nav>
+        <div id="sync-bar" class="sync-bar" hidden>
+          <button id="btn-sync" title="Sincronizar com o Git (Ctrl+Shift+S)">⟳ Sincronizar</button>
+          <span id="sync-status" class="muted"></span>
+          <button id="btn-sync-settings" title="Configurar sincronização">⚙</button>
+        </div>
         <footer class="sidebar-footer">
           <span id="vault-location" class="muted"></span>
           <button id="btn-vault" title="Escolher a pasta das notas" hidden>Trocar pasta</button>
@@ -58,6 +63,38 @@
         <div class="actions">
           <button type="button" id="dialog-cancel">Cancelar</button>
           <button type="submit" id="dialog-ok" class="primary">OK</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="sync-dialog" class="overlay" hidden>
+      <form class="panel sync-panel" id="sync-form">
+        <strong>Sincronização com Git</strong>
+        <p class="muted">
+          A pasta das notas vira um repositório Git. <em>Sincronizar</em> salva tudo num commit, traz o que mudou no
+          remoto e envia o que mudou aqui. Se a mesma nota mudou nos dois lugares, as duas versões ficam: a daqui no
+          lugar e a outra numa cópia <code>(conflito …)</code>.
+        </p>
+        <p id="sync-git-missing" class="error-text" hidden>
+          O <code>git</code> não foi encontrado. No Fedora: <code>sudo dnf install git</code>
+        </p>
+        <label for="sync-remote">Repositório remoto (privado)</label>
+        <input id="sync-remote" placeholder="git@github.com:usuario/notas.git  ou  https://github.com/usuario/notas.git" autocomplete="off" spellcheck="false" />
+        <label for="sync-token">Token (só para endereço https)</label>
+        <input id="sync-token" type="password" autocomplete="off" spellcheck="false" />
+        <p class="muted" id="sync-token-hint">
+          Com endereço SSH (<code>git@…</code>) o Doppo usa a sua chave SSH e o ssh-agent, como no terminal.
+          No GitHub, o token é um <em>fine-grained token</em> com permissão <em>Contents: read and write</em> só no repo das notas.
+        </p>
+        <fieldset class="sync-auto">
+          <legend>Sincronizar sozinho</legend>
+          <label><input type="checkbox" id="sync-on-open" /> ao abrir o Doppo</label>
+          <label><input type="checkbox" id="sync-on-close" /> ao fechar o Doppo</label>
+          <label>a cada <input type="number" id="sync-interval" min="0" max="1440" step="1" /> minutos (0 = desligado)</label>
+        </fieldset>
+        <div class="actions">
+          <button type="button" id="sync-cancel">Cancelar</button>
+          <button type="submit" class="primary">Salvar e sincronizar</button>
         </div>
       </form>
     </div>
