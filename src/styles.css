@@ -373,3 +373,92 @@ kbd {
     padding: 14px;
   }
 }
+
+/* ---------- guia rápido ---------- */
+
+.help-panel {
+  width: min(820px, 94vw);
+  max-height: 80vh;
+  padding: 0;
+  gap: 0;
+}
+#help {
+  padding-top: 6vh;
+}
+.help-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.help-body {
+  overflow: auto;
+  padding: 4px 14px 14px;
+}
+.help-body h3 {
+  margin: 14px 0 8px;
+}
+.help-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.help-table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 4px 8px;
+}
+.help-table td {
+  border-top: 1px solid var(--line);
+  padding: 8px;
+  vertical-align: top;
+}
+.help-source {
+  width: 50%;
+}
+.help-source pre {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.9em;
+  white-space: pre-wrap;
+  background: var(--bg-side);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.help-note {
+  font-size: 0.85em;
+  margin-top: 4px;
+}
+.help-result > :first-child {
+  margin-top: 0;
+}
+.help-result > :last-child {
+  margin-bottom: 0;
+}
+.help-result h1,
+.help-result h2,
+.help-result h3 {
+  margin: 0 0 4px;
+}
+.help-shortcuts td:first-child {
+  width: 40%;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .help-table,
+  .help-table tbody,
+  .help-table tr,
+  .help-table td {
+    display: block;
+    width: auto;
+  }
+  .help-table th {
+    display: none;
+  }
+  .help-table td + td {
+    border-top: none;
+    padding-top: 0;
+  }
+}
