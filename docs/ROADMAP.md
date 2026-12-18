@@ -31,11 +31,12 @@ Princípios que valem para tudo:
 
 ## v0.3 — Sync com Git
 
-- [ ] Inicializar o cofre como repositório Git
-- [ ] Botão "Sincronizar": commit automático + pull + push para um remoto privado
-- [ ] Sync automático opcional (ao abrir, ao fechar, a cada X minutos)
-- [ ] Tratamento de conflitos simples (manter as duas versões e avisar)
-- [ ] Configuração de remoto e credenciais (SSH ou token)
+- [x] Inicializar o cofre como repositório Git
+- [x] Botão "Sincronizar": commit automático + pull + push para um remoto privado (`Ctrl+Shift+S`)
+- [x] Sync automático opcional (ao abrir, ao fechar, a cada X minutos)
+- [x] Tratamento de conflitos simples (manter as duas versões e avisar)
+- [x] Configuração de remoto e credenciais (SSH ou token)
+- Usa o `git` do sistema (chaves SSH e credenciais de sempre). No Android isso não existe: a v0.4 vai precisar de outra via (libgit2/gitoxide).
 
 ## v0.4 — Android de verdade
 
@@ -43,7 +44,7 @@ Princípios que valem para tudo:
 
 - [ ] Build e teste do APK
 - [ ] Escolher pasta no armazenamento do celular
-- [ ] Sync Git no Android
+- [ ] Sync Git no Android (sem `git` no sistema: libgit2 ou gitoxide)
 - [ ] Compartilhar texto de outros apps para o Doppo (vira nota)
 - [ ] Ajustes de toque: deslizar para abrir a lateral, botões maiores
 

@@ -1,6 +1,6 @@
 [package]
 name = "doppo"
-version = "0.2.0"
+version = "0.3.0"
 description = "Doppo: notas em Markdown, offline-first"
 authors = ["cadiguni"]
 edition = "2024"

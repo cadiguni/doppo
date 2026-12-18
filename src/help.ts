@@ -28,6 +28,7 @@ const SHORTCUTS: [string, string][] = [
   ["Tab ou Shift+Tab", "Recuar / desrecuar o item da lista"],
   ["Ctrl+E", "Alternar editor / prévia"],
   ["Ctrl+S", "Salvar agora (já salva sozinho)"],
+  ["Ctrl+Shift+S", "Sincronizar com o Git (commit + pull + push)"],
   ["Ctrl+/ ou F1", "Abrir este guia"],
   ["Esc", "Fechar"],
 ];
