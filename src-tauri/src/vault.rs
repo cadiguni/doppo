@@ -54,6 +54,11 @@ impl Vault {
         Ok(vault)
     }
 
+    /// Cofre numa pasta já aberta antes (sem criar nada no disco).
+    pub(crate) fn at(root: PathBuf) -> Self {
+        Self { root }
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -78,6 +83,16 @@ impl Vault {
             }
         }
         Ok(out)
+    }
+
+    /// Caminho relativo ao cofre de um caminho absoluto, ou `None` se ele
+    /// estiver fora do cofre ou dentro de algo oculto (`.git`, `.obsidian`...).
+    pub fn visible_rel(&self, abs: &Path) -> Option<String> {
+        let rest = abs.strip_prefix(&self.root).ok()?;
+        if rest.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) {
+            return None;
+        }
+        Some(self.rel(abs))
     }
 
     fn rel(&self, abs: &Path) -> String {
@@ -151,6 +166,9 @@ impl Vault {
     pub fn rename(&self, from: &str, to: &str) -> Result<()> {
         let from = self.resolve(from)?;
         let to = self.resolve(to)?;
+        if to.starts_with(&from) {
+            return Err(Error::new(ErrorKind::InvalidInput, "não dá para mover uma pasta para dentro dela mesma"));
+        }
         if to.exists() {
             return Err(Error::new(ErrorKind::AlreadyExists, "já existe um item com esse nome"));
         }
@@ -236,6 +254,12 @@ mod tests {
         v.rename("a.md", "Pasta/b.md").unwrap();
         assert_eq!(v.read_note("Pasta/b.md").unwrap(), "x");
         assert!(v.rename("Bem-vindo.md", "Pasta/b.md").is_err());
+        v.create_folder("Pasta/Sub").unwrap();
+        assert!(v.rename("Pasta", "Pasta/Sub/Pasta").is_err());
+        v.rename("Pasta/b.md", "b.md").unwrap();
+        v.rename("Pasta", "Outra/Pasta").unwrap();
+        assert!(v.root().join("Outra/Pasta/Sub").is_dir());
+        v.write_note("Pasta/b.md", "x").unwrap();
         v.delete("Pasta").unwrap();
         assert!(v.read_note("Pasta/b.md").is_err());
         fs::remove_dir_all(dir).unwrap();
@@ -248,6 +272,17 @@ mod tests {
         assert!(v.read_note("/etc/passwd").is_err());
         assert!(v.write_note(".git/config", "x").is_err());
         assert!(v.write_note("", "x").is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn caminhos_visiveis_para_o_watcher() {
+        let (v, dir) = temp_vault();
+        let root = v.root().to_path_buf();
+        assert_eq!(v.visible_rel(&root.join("Linux/rede.md")).as_deref(), Some("Linux/rede.md"));
+        assert_eq!(v.visible_rel(&root.join(".git/index")), None);
+        assert_eq!(v.visible_rel(&root.join("A/.obsidian/x.json")), None);
+        assert_eq!(v.visible_rel(Path::new("/etc/passwd")), None);
         fs::remove_dir_all(dir).unwrap();
     }
 }

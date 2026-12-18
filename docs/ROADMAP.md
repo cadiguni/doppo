@@ -7,7 +7,7 @@ Princípios que valem para tudo:
 3. **Rápido.** Abrir o app e começar a escrever em menos de 1 segundo.
 4. **Simples.** Sem login, sem conta, sem configuração obrigatória.
 
-## v0.1 — Esqueleto (este PR)
+## v0.1 — Esqueleto
 
 - [x] App Tauri 2 + TypeScript rodando no Linux e no navegador
 - [x] Cofre em `~/Doppo` (ou `DOPPO_VAULT`), criado na primeira execução
@@ -21,13 +21,13 @@ Princípios que valem para tudo:
 
 ## v0.2 — Uso diário
 
-- [ ] Editor melhor: CodeMirror 6 com realce de Markdown (títulos, listas, código)
-- [ ] Checkbox clicável na prévia (`- [ ]` vira `- [x]` no arquivo)
-- [ ] Escolher a pasta do cofre pela interface (e lembrar a escolha)
-- [ ] Arrastar e soltar notas entre pastas
-- [ ] Recarregar a árvore quando arquivos mudam fora do app (watcher)
-- [ ] Atalho global para abrir o Doppo / nota rápida de qualquer lugar
-- [ ] Ícone e identidade visual próprios
+- [x] Editor melhor: CodeMirror 6 com realce de Markdown (títulos, listas, código, linguagem dos blocos)
+- [x] Checkbox clicável na prévia e no editor (`- [ ]` vira `- [x]` no arquivo), `Ctrl+Enter` marca a linha
+- [x] Escolher a pasta do cofre pela interface (e lembrar a escolha)
+- [x] Arrastar e soltar notas e pastas entre pastas
+- [x] Recarregar a árvore e a nota aberta quando arquivos mudam fora do app (watcher)
+- [x] Atalho global `Ctrl+Alt+N` (X11) e `doppo --nota-rapida` para atalho do sistema (Wayland)
+- [ ] Ícone e identidade visual próprios (fica para depois)
 
 ## v0.3 — Sync com Git
 

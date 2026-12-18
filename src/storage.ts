@@ -5,6 +5,7 @@
 // demonstração, para testar a interface sem compilar o app.
 
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 export type EntryKind = "folder" | "note";
 
@@ -31,6 +32,14 @@ export interface Storage {
   rename(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   allNotes(): Promise<NoteContent[]>;
+  /** Se dá para trocar a pasta do cofre pela interface. */
+  canChooseVault(): Promise<boolean>;
+  /** Abre o seletor de pasta e troca o cofre. Retorna o novo local, ou null se cancelado. */
+  chooseVault(): Promise<string | null>;
+  /** Avisa quando arquivos do cofre mudam por fora do app. */
+  onExternalChange(cb: (paths: string[]) => void): void;
+  /** Pedido de "nota rápida" (atalho global ou `doppo --nota-rapida`). */
+  onQuickNote(cb: () => void): void;
 }
 
 class TauriStorage implements Storage {
@@ -57,6 +66,25 @@ class TauriStorage implements Storage {
   }
   allNotes() {
     return invoke<NoteContent[]>("all_notes");
+  }
+  async canChooseVault() {
+    return !(await invoke<boolean>("vault_from_env"));
+  }
+  async chooseVault() {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const dir = await open({ directory: true, title: "Escolha a pasta das notas", defaultPath: await this.location() });
+    if (typeof dir !== "string") return null;
+    return invoke<string>("choose_vault", { path: dir });
+  }
+  onExternalChange(cb: (paths: string[]) => void) {
+    listen<{ paths: string[] }>("vault-changed", (e) => cb(e.payload.paths));
+  }
+  onQuickNote(cb: () => void) {
+    listen("quick-note", () => cb());
+    // Aberto com `doppo --nota-rapida`
+    invoke<string | null>("take_startup_action").then((action) => {
+      if (action === "quick-note") cb();
+    });
   }
 }
 
@@ -164,6 +192,20 @@ class BrowserStorage implements Storage {
   async allNotes() {
     return Object.entries(this.load().notes).map(([path, content]) => ({ path, content }));
   }
+
+  async canChooseVault() {
+    return false;
+  }
+  async chooseVault() {
+    return null;
+  }
+  onExternalChange(cb: (paths: string[]) => void) {
+    // Outra aba do navegador mexeu no cofre de demonstração.
+    window.addEventListener("storage", (e) => {
+      if (e.key === this.key) cb([]);
+    });
+  }
+  onQuickNote() {}
 }
 
 export const isTauri = "__TAURI_INTERNALS__" in window;

@@ -19,7 +19,10 @@
           </div>
         </header>
         <nav id="tree" aria-label="Notas"></nav>
-        <footer id="vault-location" class="muted"></footer>
+        <footer class="sidebar-footer">
+          <span id="vault-location" class="muted"></span>
+          <button id="btn-vault" title="Escolher a pasta das notas" hidden>Trocar pasta</button>
+        </footer>
       </aside>
 
       <main id="main">
@@ -32,7 +35,7 @@
             <button id="btn-help" title="Guia de Markdown e atalhos (Ctrl+/)">?</button>
           </div>
         </header>
-        <textarea id="editor" spellcheck="false" placeholder="Escreva em Markdown..." hidden></textarea>
+        <div id="editor" hidden></div>
         <article id="preview" class="markdown" hidden></article>
         <div id="empty" class="empty">
           <p>Abra uma nota na lateral ou crie uma com <kbd>Ctrl</kbd>+<kbd>N</kbd>.</p>
