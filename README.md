@@ -29,6 +29,7 @@ src-tauri/              Backend Tauri (Rust)
   src/vault.rs          Leitura/gravação das notas no disco (com testes)
   src/lib.rs            Comandos expostos à interface
 docs/ROADMAP.md         O que vem depois
+Dockerfile              Ambiente de build reproduzível (gera .deb/.rpm/AppImage)
 ```
 
 ## Onde ficam as notas
@@ -77,6 +78,23 @@ npm run tauri dev     # app desktop em modo desenvolvimento
 npm run tauri build   # gera .deb, .rpm e AppImage em src-tauri/target/release/bundle/
 npm test              # testes do backend (Rust)
 ```
+
+### Com Docker (sem instalar nada além do Docker)
+
+O Doppo é um app desktop/celular, então ele **não roda** dentro de um container. O `Dockerfile` é um ambiente de build reproduzível: compila e testa sem instalar Rust, Node e as bibliotecas do WebKit na sua máquina.
+
+```sh
+docker build --target export --output dist-linux .   # gera .deb, .rpm e AppImage em ./dist-linux
+docker build --target test .                         # roda o build da interface e os testes
+
+# Shell de desenvolvimento com tudo instalado
+docker build --target dev -t doppo-dev .
+docker run --rm -it -v "$PWD":/app doppo-dev
+```
+
+Para gerar só alguns formatos: `--build-arg BUNDLES=deb`.
+
+Depois é só instalar: `sudo apt install ./dist-linux/Doppo_0.1.0_amd64.deb` e abrir "Doppo" no menu.
 
 ### Android
 

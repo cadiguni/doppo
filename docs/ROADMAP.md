@@ -17,6 +17,7 @@ Princípios que valem para tudo:
 - [x] Atalhos: nota nova, busca, editor/prévia, salvar
 - [x] Layout que funciona no celular (lateral recolhível)
 - [x] Testes do backend (leitura/gravação, caminhos fora do cofre recusados)
+- [x] Dockerfile de build: gera .deb, .rpm e AppImage sem instalar nada além do Docker
 
 ## v0.2 — Uso diário
 
@@ -38,6 +39,8 @@ Princípios que valem para tudo:
 
 ## v0.4 — Android de verdade
 
+- [ ] Estágio `android` no Dockerfile (SDK + NDK) para gerar o APK em container
+
 - [ ] Build e teste do APK
 - [ ] Escolher pasta no armazenamento do celular
 - [ ] Sync Git no Android
@@ -56,11 +59,13 @@ Princípios que valem para tudo:
 - [ ] Tags (`#tag`) com filtro
 - [ ] Notas fixadas e recentes
 - [ ] Modo navegador com cofre real (File System Access API ou servidor próprio)
-- [ ] Servidor próprio opcional para sync sem Git
+- [ ] Servidor próprio opcional para sync sem Git (aí sim roda em Docker: imagem com a versão web + API)
+- [ ] CI no GitHub Actions usando o mesmo Dockerfile (testes em cada PR, pacotes em cada release)
 - [ ] Integração com IA (busca semântica, resumo) usando os próprios arquivos
 
 ## Decisões tomadas
 
 - **Stack:** Tauri 2 + TypeScript (Vite, sem framework de UI por enquanto). Flutter foi considerado; Tauri ganhou por reaproveitar JS/TS, gerar apps menores e rodar a mesma interface no navegador.
 - **Formato:** um arquivo `.md` por nota; pastas do sistema = pastas do app.
+- **Docker:** usado como ambiente de build, não para rodar o app (que é desktop/celular). Container de execução só quando existir servidor/versão web.
 - **Ocultos:** tudo que começa com `.` é ignorado (`.git`, `.obsidian`...), então o cofre pode ser aberto também no Obsidian.
