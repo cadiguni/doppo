@@ -28,13 +28,16 @@ index.html, src/        Interface (TypeScript + Vite)
   tasks.ts              Marcar / desmarcar `- [ ]` no texto
   sync.ts               Barra e configuração da sincronização, sync automático
   storage.ts            Camada de armazenamento: Tauri (arquivos) ou navegador (localStorage)
+  android.ts            Só no Android: texto compartilhado, pasta no celular, deslizar a lateral
 src-tauri/              Backend Tauri (Rust)
   src/vault.rs          Leitura/gravação das notas no disco (com testes)
   src/lib.rs            Comandos expostos à interface, configuração, atalho global
   src/watcher.rs        Percebe mudanças feitas fora do app (outro editor, git pull)
   src/sync.rs           Sincronização com Git: commit, pull, push e conflitos (com testes)
+  src/libgit.rs         O mesmo sync com a libgit2 embutida (Android, ou PC sem git; com testes)
+  gen/android/          Projeto Android (Gradle); MainActivity.kt tem a ponte com o Android
 docs/ROADMAP.md         O que vem depois
-Dockerfile              Ambiente de build reproduzível (gera .deb/.rpm/AppImage)
+Dockerfile              Ambiente de build reproduzível (gera .deb/.rpm/AppImage e o APK)
 ```
 
 ## Onde ficam as notas
@@ -42,7 +45,7 @@ Dockerfile              Ambiente de build reproduzível (gera .deb/.rpm/AppImage
 - **Linux:** `~/Doppo` (criada na primeira execução, com uma nota de boas-vindas).
 - Para usar outra pasta: botão **Trocar pasta**, no rodapé da lateral. A escolha fica salva em `~/.config/dev.cadiguni.doppo/config.json`.
 - A variável `DOPPO_VAULT=/caminho/das/notas doppo` tem prioridade sobre a escolha (aí o botão some).
-- **Android:** pasta de dados do app (escolha de pasta vem no roadmap).
+- **Android:** pasta interna do app (só o Doppo enxerga; some se o app for desinstalado). Em **Trocar pasta** dá para usar uma pasta do celular, por exemplo `Documents/Doppo` (já vem sugerida), visível para o gerenciador de arquivos e outros apps. Para isso o Android pede a permissão *Acesso a todos os arquivos*.
 - **Navegador (`npm run dev`):** localStorage, só para testar a interface.
 
 Arquivos e pastas que começam com `.` (como `.git`) ficam ocultos no app.
@@ -68,6 +71,14 @@ Na outra máquina, faça o mesmo apontando para o mesmo repositório: as notas d
 **Automático** (na mesma tela ⚙): ao abrir (ligado), ao fechar (ligado; espera até 20 s antes de fechar) e a cada X minutos (desligado por padrão).
 
 Sem remoto configurado, *Sincronizar* só faz o commit local, o que já dá um histórico de versões das notas.
+
+### No Android
+
+O celular não tem `git`, então o app leva um Git embutido (libgit2), com as mesmas regras de commit, merge e conflito; os testes garantem que ele conversa com o sync do PC. Diferenças:
+
+- Use o endereço **HTTPS** do repositório e um **token** (SSH não funciona no celular). O mesmo *fine-grained token* do PC serve, ou crie um só para o celular.
+- "Ao fechar" vira **ao sair do app** (ir para a tela inicial ou trocar de app), e "ao abrir" vale também ao **voltar** para o app depois de mais de 1 minuto.
+- No PC sem `git` instalado o Doppo também usa o Git embutido (aí só HTTPS + token).
 
 ## Atalhos
 
@@ -152,12 +163,25 @@ sudo apt install ./dist-linux/Doppo_0.2.0_amd64.deb      # Debian/Ubuntu
 
 ### Android
 
-Precisa do Android Studio (SDK + NDK) e das variáveis `ANDROID_HOME` / `NDK_HOME`. Depois:
+**Instalar:** copie o `Doppo-0.4.0.apk` para o celular e abra (o Android pede para permitir "instalar apps desta fonte"). Versões novas instalam por cima, sem perder nada, desde que assinadas com a mesma chave.
+
+**Compartilhar para o Doppo:** em qualquer app, *Compartilhar* → *Doppo* com um texto ou link cria uma nota em `Compartilhadas/` e abre ela.
+
+**Gerar o APK com Docker** (baixa SDK + NDK dentro do container):
 
 ```sh
-npm run tauri android init
-npm run tauri android dev      # roda no celular/emulador
-npm run tauri android build    # gera o APK
+docker build --target android --output dist-android .     # APK sem assinatura (não instala)
+
+# assinado com a sua chave (sempre a mesma!)
+DOPPO_KEYSTORE_PASS='senha' docker build --target android --output dist-android \
+  --secret id=keystore,src=doppo-release.jks --secret id=keystore_pass,env=DOPPO_KEYSTORE_PASS .
+```
+
+**Sem Docker:** Android SDK + NDK, `ANDROID_HOME` / `NDK_HOME` e os alvos do Rust (`rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`). Para assinar, crie `src-tauri/gen/android/keystore.properties` (fora do Git) com `storeFile=/caminho/doppo-release.jks` e `password=...`. Depois:
+
+```sh
+npm run tauri android dev                                   # roda no celular/emulador
+npm run tauri android build -- --apk --target aarch64       # gera o APK
 ```
 
 ## Licença

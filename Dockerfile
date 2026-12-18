@@ -12,6 +12,13 @@
 #   # Só roda os testes
 #   docker build --target test .
 #
+#   # Gera o APK do Android em ./dist-android (sem assinatura: não instala)
+#   docker build --target android --output dist-android .
+#
+#   # ...assinado com a sua chave (sempre a mesma, para atualizar sem desinstalar)
+#   DOPPO_KEYSTORE_PASS=... docker build --target android --output dist-android \
+#     --secret id=keystore,src=doppo-release.jks --secret id=keystore_pass,env=DOPPO_KEYSTORE_PASS .
+#
 #   # Shell de desenvolvimento com tudo instalado
 #   docker build --target dev -t doppo-dev .
 #   docker run --rm -it -v "$PWD":/app doppo-dev
@@ -73,3 +80,51 @@ RUN --mount=type=cache,target=/app/src-tauri/target \
 # ---------- saída: só os pacotes ----------
 FROM scratch AS export
 COPY --from=build /out/ /
+
+# ---------- Android: SDK + NDK + alvos do Rust ----------
+FROM deps AS android-dev
+# Versões que o projeto Android (src-tauri/gen/android) usa.
+ARG ANDROID_CMDLINE_TOOLS=17093898
+ARG ANDROID_PLATFORM=android-37.0
+ARG ANDROID_BUILD_TOOLS=36.0.0
+ARG ANDROID_NDK=29.0.14206865
+RUN apt-get update && apt-get install -y --no-install-recommends openjdk-21-jdk-headless unzip \
+    && rm -rf /var/lib/apt/lists/*
+ENV ANDROID_HOME=/opt/android-sdk \
+    NDK_HOME=/opt/android-sdk/ndk/${ANDROID_NDK}
+RUN curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS}_latest.zip" -o /tmp/tools.zip \
+ && mkdir -p $ANDROID_HOME/cmdline-tools \
+ && unzip -q /tmp/tools.zip -d $ANDROID_HOME/cmdline-tools \
+ && mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest \
+ && rm /tmp/tools.zip \
+ && yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null \
+ && $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install \
+      "platform-tools" "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" "ndk;${ANDROID_NDK}" > /dev/null
+RUN rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+# A OpenSSL embutida (para o sync no Android) procura um "<alvo>-ranlib"; o NDK só tem o llvm-ranlib.
+ENV RANLIB_aarch64_linux_android=${NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib \
+    RANLIB_armv7_linux_androideabi=${NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib \
+    RANLIB_x86_64_linux_android=${NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib \
+    RANLIB_i686_linux_android=${NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib
+
+# ---------- Android: build do APK ----------
+FROM android-dev AS android-build
+# aarch64 = quase todo celular atual; armv7 = celulares antigos; x86_64 = emulador.
+ARG ANDROID_TARGETS="aarch64 armv7 x86_64"
+COPY . .
+# Sem cache do target/: o build.rs do Tauri precisa rodar para gerar os
+# arquivos do Gradle (tauri.settings.gradle etc.) com os caminhos deste container.
+RUN --mount=type=cache,target=/root/.gradle \
+    --mount=type=secret,id=keystore \
+    --mount=type=secret,id=keystore_pass \
+    if [ -s /run/secrets/keystore ]; then \
+      printf 'storeFile=/run/secrets/keystore\npassword=%s\n' "$(cat /run/secrets/keystore_pass)" \
+        > src-tauri/gen/android/keystore.properties; \
+    fi \
+ && npx tauri android build --apk $(for t in $ANDROID_TARGETS; do printf -- '--target %s ' "$t"; done) \
+ && mkdir -p /out \
+ && find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -exec cp {} /out/ \;
+
+# ---------- saída: só o APK ----------
+FROM scratch AS android
+COPY --from=android-build /out/ /

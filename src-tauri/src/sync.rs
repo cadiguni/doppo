@@ -45,6 +45,8 @@ pub struct SyncStatus {
     pub is_repo: bool,
     pub remote: Option<String>,
     pub branch: Option<String>,
+    /// "git" (o do sistema) ou "libgit2" (embutida; Android).
+    pub engine: &'static str,
 }
 
 pub type SyncResult<T> = Result<T, String>;
@@ -213,12 +215,7 @@ impl<'a> Git<'a> {
     }
 
     pub fn status(&self) -> SyncStatus {
-        let git_available = Command::new("git")
-            .arg("--version")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success());
+        let git_available = git_installed();
         let is_repo = self.is_repo();
         SyncStatus {
             git_available,
@@ -229,6 +226,7 @@ impl<'a> Git<'a> {
             } else {
                 None
             },
+            engine: "git",
         }
     }
 
@@ -304,30 +302,8 @@ impl<'a> Git<'a> {
         Ok(copies)
     }
 
-    /// `Pasta/Nota.md` → `Pasta/Nota (conflito 2026-12-18 21h30).md`, sem repetir nome.
     fn conflict_copy_path(&self, path: &str, stamp: &str) -> String {
-        let (dir, file) = match path.rfind('/') {
-            Some(i) => (&path[..=i], &path[i + 1..]),
-            None => ("", path),
-        };
-        let (stem, ext) = match file.rfind('.') {
-            Some(i) if i > 0 => (&file[..i], &file[i..]),
-            _ => (file, ""),
-        };
-        let stamp = stamp.replace(['/', '\\', ':'], "-");
-        let mut n = 1;
-        loop {
-            let suffix = if n == 1 {
-                format!(" (conflito {stamp})")
-            } else {
-                format!(" (conflito {stamp} {n})")
-            };
-            let candidate = format!("{dir}{stem}{suffix}{ext}");
-            if !self.dir.join(&candidate).exists() {
-                return candidate;
-            }
-            n += 1;
-        }
+        conflict_copy_name(path, stamp, |p| self.dir.join(p).exists())
     }
 
     /// Termina um merge que ficou pela metade (app fechado no meio, por exemplo).
@@ -441,6 +417,43 @@ impl<'a> Git<'a> {
     }
 }
 
+/// O `git` está instalado e roda?
+pub fn git_installed() -> bool {
+    Command::new("git")
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// `Pasta/Nota.md` → `Pasta/Nota (conflito 2026-12-18 21h30).md`, sem repetir
+/// nome (`exists` diz se um caminho relativo já está ocupado).
+pub fn conflict_copy_name(path: &str, stamp: &str, exists: impl Fn(&str) -> bool) -> String {
+    let (dir, file) = match path.rfind('/') {
+        Some(i) => (&path[..=i], &path[i + 1..]),
+        None => ("", path),
+    };
+    let (stem, ext) = match file.rfind('.') {
+        Some(i) if i > 0 => (&file[..i], &file[i..]),
+        _ => (file, ""),
+    };
+    let stamp = stamp.replace(['/', '\\', ':'], "-");
+    let mut n = 1;
+    loop {
+        let suffix = if n == 1 {
+            format!(" (conflito {stamp})")
+        } else {
+            format!(" (conflito {stamp} {n})")
+        };
+        let candidate = format!("{dir}{stem}{suffix}{ext}");
+        if !exists(&candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
 /// Mensagem de erro curta a partir do stderr do git.
 fn git_error(out: &Output) -> String {
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -470,7 +483,11 @@ fn git_error(out: &Output) -> String {
     }
 }
 
-fn hostname() -> String {
+/// Nome da máquina, para o commit. No Android não há /etc/hostname.
+pub fn hostname() -> String {
+    if cfg!(target_os = "android") {
+        return "android".to_string();
+    }
     std::fs::read_to_string("/etc/hostname")
         .ok()
         .map(|s| s.trim().to_string())

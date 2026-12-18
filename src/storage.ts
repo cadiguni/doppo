@@ -36,6 +36,8 @@ export interface Storage {
   canChooseVault(): Promise<boolean>;
   /** Abre o seletor de pasta e troca o cofre. Retorna o novo local, ou null se cancelado. */
   chooseVault(): Promise<string | null>;
+  /** Troca o cofre para um caminho digitado ("" = pasta padrão). Retorna o novo local. */
+  useVault(path: string): Promise<string | null>;
   /** Avisa quando arquivos do cofre mudam por fora do app. */
   onExternalChange(cb: (paths: string[]) => void): void;
   /** Pedido de "nota rápida" (atalho global ou `doppo --nota-rapida`). */
@@ -74,7 +76,10 @@ class TauriStorage implements Storage {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const dir = await open({ directory: true, title: "Escolha a pasta das notas", defaultPath: await this.location() });
     if (typeof dir !== "string") return null;
-    return invoke<string>("choose_vault", { path: dir });
+    return this.useVault(dir);
+  }
+  useVault(path: string) {
+    return invoke<string>("choose_vault", { path });
   }
   onExternalChange(cb: (paths: string[]) => void) {
     listen<{ paths: string[] }>("vault-changed", (e) => cb(e.payload.paths));
@@ -197,6 +202,9 @@ class BrowserStorage implements Storage {
     return false;
   }
   async chooseVault() {
+    return null;
+  }
+  async useVault() {
     return null;
   }
   onExternalChange(cb: (paths: string[]) => void) {

@@ -4,12 +4,13 @@
 //! Todos os comandos recebem caminhos relativos ao cofre, com `/` como
 //! separador, e recusam qualquer caminho que tente sair dele.
 
+mod libgit;
 mod sync;
 mod vault;
 mod watcher;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -105,6 +106,7 @@ fn start_watcher(app: &AppHandle, state: &AppState, root: &Path) {
 }
 
 /// Traz a janela para a frente.
+#[cfg(desktop)]
 fn show_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -113,6 +115,7 @@ fn show_window(app: &AppHandle) {
     }
 }
 
+#[cfg(desktop)]
 fn quick_note(app: &AppHandle) {
     show_window(app);
     let _ = app.emit("quick-note", ());
@@ -135,11 +138,20 @@ fn vault_root(state: State<AppState>) -> CmdResult<String> {
 
 /// Troca a pasta do cofre e lembra a escolha.
 #[tauri::command]
+/// Caminho vazio volta para a pasta padrão.
 fn choose_vault(app: AppHandle, state: State<AppState>, path: String) -> CmdResult<String> {
-    let vault = Vault::open(PathBuf::from(&path)).map_err(|e| e.to_string())?;
-    let root = vault.root().to_path_buf();
     let mut config = load_config(&app);
-    config.vault = Some(root.clone());
+    let path = path.trim();
+    let dir = if path.is_empty() {
+        config.vault = None;
+        save_config(&app, &config).map_err(|e| e.to_string())?;
+        default_vault_dir(&app)
+    } else {
+        PathBuf::from(path)
+    };
+    let vault = Vault::open(dir).map_err(|e| e.to_string())?;
+    let root = vault.root().to_path_buf();
+    config.vault = (!path.is_empty()).then(|| root.clone());
     save_config(&app, &config).map_err(|e| e.to_string())?;
     *state.vault.lock().map_err(|e| e.to_string())? = vault;
     start_watcher(&app, &state, &root);
@@ -209,6 +221,52 @@ struct SyncConfig {
     interval_minutes: u32,
 }
 
+/// Qual Git usar: o do sistema (SSH, credenciais de sempre) quando existe;
+/// senão a libgit2 embutida (sempre, no Android).
+enum Engine<'a> {
+    System(sync::Git<'a>),
+    Lib(libgit::LibGit<'a>),
+}
+
+fn system_git() -> bool {
+    static INSTALLED: OnceLock<bool> = OnceLock::new();
+    cfg!(not(target_os = "android")) && *INSTALLED.get_or_init(sync::git_installed)
+}
+
+impl<'a> Engine<'a> {
+    fn new(dir: &'a Path, token: Option<&'a str>) -> Self {
+        if system_git() {
+            Engine::System(sync::Git::new(dir, token))
+        } else {
+            Engine::Lib(libgit::LibGit::new(dir, token))
+        }
+    }
+    fn status(&self) -> sync::SyncStatus {
+        match self {
+            Engine::System(g) => g.status(),
+            Engine::Lib(g) => g.status(),
+        }
+    }
+    fn remote_url(&self) -> Option<String> {
+        match self {
+            Engine::System(g) => g.remote_url(),
+            Engine::Lib(g) => g.remote_url(),
+        }
+    }
+    fn set_remote(&self, url: &str) -> CmdResult<()> {
+        match self {
+            Engine::System(g) => g.set_remote(url),
+            Engine::Lib(g) => g.set_remote(url),
+        }
+    }
+    fn sync(&self, stamp: &str) -> CmdResult<sync::SyncReport> {
+        match self {
+            Engine::System(g) => g.sync(stamp),
+            Engine::Lib(g) => g.sync(stamp),
+        }
+    }
+}
+
 fn vault_dir(state: &State<AppState>) -> CmdResult<PathBuf> {
     with_vault(state, |v| Ok(v.root().to_path_buf()))
 }
@@ -216,7 +274,7 @@ fn vault_dir(state: &State<AppState>) -> CmdResult<PathBuf> {
 #[tauri::command]
 fn sync_status(state: State<AppState>) -> CmdResult<sync::SyncStatus> {
     let dir = vault_dir(&state)?;
-    Ok(sync::Git::new(&dir, None).status())
+    Ok(Engine::new(&dir, None).status())
 }
 
 #[tauri::command]
@@ -224,7 +282,7 @@ fn get_sync_config(app: AppHandle, state: State<AppState>) -> CmdResult<SyncConf
     let dir = vault_dir(&state)?;
     let settings = load_config(&app).sync;
     Ok(SyncConfig {
-        remote: sync::Git::new(&dir, None).remote_url().unwrap_or_default(),
+        remote: Engine::new(&dir, None).remote_url().unwrap_or_default(),
         has_token: !settings.token.is_empty(),
         token: None,
         on_open: settings.on_open,
@@ -236,7 +294,7 @@ fn get_sync_config(app: AppHandle, state: State<AppState>) -> CmdResult<SyncConf
 #[tauri::command]
 fn set_sync_config(app: AppHandle, state: State<AppState>, config: SyncConfig) -> CmdResult<()> {
     let dir = vault_dir(&state)?;
-    sync::Git::new(&dir, None).set_remote(&config.remote)?;
+    Engine::new(&dir, None).set_remote(&config.remote)?;
     let mut saved = load_config(&app);
     if let Some(token) = config.token {
         saved.sync.token = token.trim().to_string();
@@ -260,7 +318,7 @@ async fn sync_now(
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         let token = (!token.is_empty()).then_some(token.as_str());
-        sync::Git::new(&dir, token).sync(&stamp)
+        Engine::new(&dir, token).sync(&stamp)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -346,6 +404,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let handle = app.handle().clone();
+            #[cfg(target_os = "android")]
+            if let Ok(dir) = handle.path().app_data_dir()
+                && let Err(e) = libgit::setup_tls(&dir)
+            {
+                eprintln!("doppo: certificados para o sync indisponíveis: {e}");
+            }
             let vault = open_vault(&handle)?;
             let root = vault.root().to_path_buf();
             let startup_action = std::env::args()
