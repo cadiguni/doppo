@@ -20,7 +20,12 @@ const MARKDOWN_EXAMPLES: [string, string][] = [
 
 const SHORTCUTS: [string, string][] = [
   ["Ctrl+N", "Nota nova"],
+  ["Ctrl+Shift+N", "Nota rápida (na pasta Rápidas, sem perguntar o nome)"],
+  ["Ctrl+Alt+N", "Nota rápida de qualquer lugar, com o Doppo aberto (X11; no Wayland veja o README)"],
   ["Ctrl+P", "Buscar notas"],
+  ["Ctrl+F", "Buscar dentro da nota"],
+  ["Ctrl+Enter", "Marcar / desmarcar a tarefa da linha (ou transformar a linha em tarefa)"],
+  ["Tab ou Shift+Tab", "Recuar / desrecuar o item da lista"],
   ["Ctrl+E", "Alternar editor / prévia"],
   ["Ctrl+S", "Salvar agora (já salva sozinho)"],
   ["Ctrl+/ ou F1", "Abrir este guia"],

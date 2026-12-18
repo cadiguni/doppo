@@ -10,6 +10,10 @@ export default defineConfig(() => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
+  // O app carrega do disco, não da rede: um bundle de ~700 kB (CodeMirror +
+  // marked) abre instantâneo. As linguagens dos blocos de código já vêm em
+  // pedaços separados, carregados só quando aparecem numa nota.
+  build: { chunkSizeWarningLimit: 1000 },
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,

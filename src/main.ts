@@ -2,6 +2,8 @@ import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { storage, type Entry, type NoteContent } from "./storage";
 import { setupHelp } from "./help";
+import { createEditor } from "./editor";
+import { toggleTask } from "./tasks";
 
 // ---------- elementos ----------
 
@@ -9,7 +11,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 const app = $("app");
 const treeEl = $("tree");
-const editor = $<HTMLTextAreaElement>("editor");
+const editorEl = $("editor");
 const preview = $("preview");
 const empty = $("empty");
 const notePathEl = $("note-path");
@@ -19,6 +21,7 @@ const searchEl = $("search");
 const searchInput = $<HTMLInputElement>("search-input");
 const searchResults = $("search-results");
 const menuEl = $("context-menu");
+const btnVault = $<HTMLButtonElement>("btn-vault");
 
 // ---------- estado ----------
 
@@ -29,6 +32,7 @@ let targetFolder = "";
 let mode: "edit" | "preview" = "edit";
 let dirty = false;
 let saveTimer: number | undefined;
+let lastSaved = "";
 const expanded = new Set<string>(JSON.parse(localStorage.getItem("doppo:expanded") ?? "[]"));
 
 // ---------- utilidades ----------
@@ -62,6 +66,16 @@ function showError(err: unknown) {
   saveStatus.textContent = `Erro: ${err instanceof Error ? err.message : String(err)}`;
   saveStatus.classList.add("error");
 }
+
+// ---------- editor ----------
+
+const editor = createEditor(editorEl, () => {
+  dirty = true;
+  saveStatus.classList.remove("error");
+  saveStatus.textContent = "Editando…";
+  window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(saveNow, 600);
+});
 
 // ---------- diálogos ----------
 
@@ -116,6 +130,7 @@ function renderLevel(entries: Entry[]): HTMLUListElement {
     const row = document.createElement("div");
     row.className = `row ${entry.kind}`;
     row.dataset.path = entry.path;
+    row.draggable = true;
 
     if (entry.kind === "folder") {
       const open = expanded.has(entry.path);
@@ -144,6 +159,86 @@ function renderLevel(entries: Entry[]): HTMLUListElement {
   }
   return ul;
 }
+
+// ---------- arrastar e soltar ----------
+
+let dragPath: string | null = null;
+let dropRow: HTMLElement | null = null;
+let expandTimer: number | undefined;
+
+/** Para onde vai o item solto: a pasta sob o mouse, a pasta da nota sob o mouse, ou a raiz. */
+function dropDestination(e: DragEvent): { folder: string; row: HTMLElement | null } {
+  const row = (e.target as HTMLElement).closest<HTMLElement>(".row");
+  if (!row) return { folder: "", row: null };
+  const path = row.dataset.path!;
+  return row.classList.contains("folder") ? { folder: path, row } : { folder: dirname(path), row };
+}
+
+function canDrop(folder: string, from = dragPath) {
+  return from !== null && folder !== dirname(from) && !isInside(folder, from);
+}
+
+function setDropRow(row: HTMLElement | null) {
+  if (row === dropRow) return;
+  dropRow?.classList.remove("drop");
+  treeEl.classList.remove("drop");
+  window.clearTimeout(expandTimer);
+  dropRow = row;
+  if (row) {
+    row.classList.add("drop");
+    // Segurar em cima de uma pasta fechada abre ela.
+    const path = row.dataset.path!;
+    if (row.classList.contains("folder") && !expanded.has(path)) {
+      expandTimer = window.setTimeout(() => {
+        expanded.add(path);
+        saveExpanded();
+        renderTree();
+      }, 700);
+    }
+  }
+}
+
+treeEl.addEventListener("dragstart", (e) => {
+  const row = (e.target as HTMLElement).closest<HTMLElement>(".row");
+  if (!row || !e.dataTransfer) return;
+  dragPath = row.dataset.path!;
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", dragPath);
+  hideMenu();
+});
+treeEl.addEventListener("dragover", (e) => {
+  const { folder, row } = dropDestination(e);
+  if (!canDrop(folder)) {
+    setDropRow(null);
+    return;
+  }
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+  setDropRow(row && row.classList.contains("folder") ? row : null);
+  if (!folder) treeEl.classList.add("drop");
+});
+treeEl.addEventListener("dragleave", (e) => {
+  if (!treeEl.contains(e.relatedTarget as Node)) setDropRow(null);
+});
+treeEl.addEventListener("dragend", () => {
+  dragPath = null;
+  setDropRow(null);
+});
+treeEl.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  const { folder } = dropDestination(e);
+  const from = dragPath;
+  dragPath = null;
+  setDropRow(null);
+  if (!from || !canDrop(folder, from)) return;
+  const to = join(folder, basename(from));
+  if (exists(to)) {
+    showError(`já existe "${basename(from)}" em ${folder || "Notas"}`);
+    return;
+  }
+  if (folder) expanded.add(folder);
+  await moveEntry(from, to);
+});
 
 function showMenu(entry: Entry, x: number, y: number) {
   const items: [string, () => void][] = [
@@ -193,7 +288,8 @@ async function openNote(path: string) {
     const content = await storage.readNote(path);
     currentPath = path;
     targetFolder = dirname(path);
-    editor.value = content;
+    editor.setValue(content);
+    lastSaved = content;
     dirty = false;
     notePathEl.textContent = stripMd(path);
     saveStatus.textContent = "";
@@ -212,38 +308,54 @@ async function openNote(path: string) {
 function setMode(next: "edit" | "preview") {
   mode = next;
   if (!currentPath) return;
-  editor.hidden = mode !== "edit";
+  editor.setHidden(mode !== "edit");
   preview.hidden = mode !== "preview";
   btnToggle.textContent = mode === "edit" ? "Prévia" : "Editar";
   if (mode === "preview") {
-    preview.innerHTML = DOMPurify.sanitize(marked.parse(editor.value, { async: false }));
+    renderPreview();
   } else {
     editor.focus();
   }
 }
 
+function renderPreview() {
+  const scroll = preview.scrollTop;
+  preview.innerHTML = DOMPurify.sanitize(marked.parse(editor.getValue(), { async: false }));
+  // As caixinhas de tarefa vêm desabilitadas do marked; aqui elas funcionam.
+  preview.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((box, i) => {
+    box.disabled = false;
+    box.dataset.task = String(i);
+  });
+  preview.scrollTop = scroll;
+}
+
+// Clicar numa caixinha da prévia muda `- [ ]` para `- [x]` no arquivo (e vice-versa).
+preview.addEventListener("click", (e) => {
+  const box = e.target as HTMLElement;
+  if (!(box instanceof HTMLInputElement) || box.dataset.task === undefined) return;
+  const next = toggleTask(editor.getValue(), Number(box.dataset.task));
+  if (next === null) return;
+  editor.setValue(next, true);
+  dirty = true;
+  renderPreview();
+  saveNow();
+});
+
 async function saveNow() {
   window.clearTimeout(saveTimer);
   if (!currentPath || !dirty) return;
   const path = currentPath;
-  const content = editor.value;
+  const content = editor.getValue();
   try {
     await storage.writeNote(path, content);
-    if (path === currentPath && content === editor.value) dirty = false;
+    if (path === currentPath) lastSaved = content;
+    if (path === currentPath && content === editor.getValue()) dirty = false;
     saveStatus.classList.remove("error");
     saveStatus.textContent = "Salvo";
   } catch (err) {
     showError(err);
   }
 }
-
-editor.addEventListener("input", () => {
-  dirty = true;
-  saveStatus.classList.remove("error");
-  saveStatus.textContent = "Editando…";
-  window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(saveNow, 600);
-});
 
 async function newNote() {
   const name = await ask(`Nome da nota${targetFolder ? ` em ${targetFolder}` : ""}:`, "");
@@ -255,7 +367,7 @@ async function newNote() {
     await refreshTree();
     mode = "edit";
     await openNote(path);
-    editor.setSelectionRange(editor.value.length, editor.value.length);
+    editor.cursorToEnd();
   } catch (err) {
     showError(err);
   }
@@ -284,14 +396,30 @@ async function renameEntry(entry: Entry) {
   if (!parts.length) return;
   let to = parts.join("/");
   if (entry.kind === "note") to = withMd(to);
-  if (to === entry.path) return;
+  await moveEntry(entry.path, to);
+}
+
+const isInside = (path: string, folder: string) => path === folder || path.startsWith(folder + "/");
+
+/** Renomeia ou move, acompanhando a nota aberta e as pastas expandidas. */
+async function moveEntry(from: string, to: string) {
+  if (to === from) return;
   try {
     await saveNow();
-    await storage.rename(entry.path, to);
-    if (currentPath && (currentPath === entry.path || currentPath.startsWith(entry.path + "/"))) {
-      currentPath = to + currentPath.slice(entry.path.length);
+    await storage.rename(from, to);
+    const remap = (p: string) => (isInside(p, from) ? to + p.slice(from.length) : p);
+    if (currentPath && isInside(currentPath, from)) {
+      currentPath = remap(currentPath);
       notePathEl.textContent = stripMd(currentPath);
+      localStorage.setItem("doppo:last", currentPath);
     }
+    for (const p of [...expanded]) {
+      if (isInside(p, from)) {
+        expanded.delete(p);
+        expanded.add(remap(p));
+      }
+    }
+    if (isInside(targetFolder, from)) targetFolder = remap(targetFolder);
     expandTo(to);
     await refreshTree();
   } catch (err) {
@@ -299,25 +427,113 @@ async function renameEntry(entry: Entry) {
   }
 }
 
+function closeNote() {
+  window.clearTimeout(saveTimer);
+  currentPath = null;
+  dirty = false;
+  editor.setHidden(true);
+  preview.hidden = true;
+  empty.hidden = false;
+  btnToggle.disabled = true;
+  notePathEl.textContent = "Nenhuma nota aberta";
+  saveStatus.textContent = "";
+}
+
 async function deleteEntry(entry: Entry) {
   const what = entry.kind === "folder" ? `a pasta "${entry.path}" e tudo dentro dela` : `a nota "${stripMd(entry.path)}"`;
   if ((await ask(`Apagar ${what}?`)) === null) return;
   try {
     await storage.remove(entry.path);
-    if (currentPath && (currentPath === entry.path || currentPath.startsWith(entry.path + "/"))) {
-      currentPath = null;
-      dirty = false;
-      editor.hidden = preview.hidden = true;
-      empty.hidden = false;
-      btnToggle.disabled = true;
-      notePathEl.textContent = "Nenhuma nota aberta";
-    }
+    if (currentPath && isInside(currentPath, entry.path)) closeNote();
     if (targetFolder === entry.path || targetFolder.startsWith(entry.path + "/")) targetFolder = "";
     await refreshTree();
   } catch (err) {
     showError(err);
   }
 }
+
+// ---------- mudanças feitas por fora (outro editor, git pull...) ----------
+
+storage.onExternalChange(async (paths) => {
+  try {
+    await refreshTree();
+    if (!currentPath) return;
+    if (!exists(currentPath)) {
+      // Apagada ou movida por fora. Se havia edição não salva, mantém na tela e grava de novo.
+      if (dirty) saveNow();
+      else closeNote();
+      return;
+    }
+    if (paths.length && !paths.includes(currentPath)) return;
+    const path = currentPath;
+    const disk = await storage.readNote(path);
+    if (path !== currentPath || disk === editor.getValue() || disk === lastSaved) return;
+    if (dirty) {
+      // Os dois mudaram: o que está na tela ganha no próximo salvamento, mas avisa.
+      saveStatus.textContent = "A nota mudou fora do Doppo; a sua versão vai sobrescrever";
+      saveStatus.classList.add("error");
+      lastSaved = disk;
+      return;
+    }
+    editor.setValue(disk, true);
+    lastSaved = disk;
+    if (mode === "preview") renderPreview();
+    saveStatus.classList.remove("error");
+    saveStatus.textContent = "Atualizada de fora";
+  } catch (err) {
+    showError(err);
+  }
+});
+
+// ---------- pasta do cofre ----------
+
+async function showVaultLocation() {
+  const where = await storage.location();
+  const label = $("vault-location");
+  label.textContent = `Notas em: ${where}`;
+  label.title = where;
+}
+
+btnVault.onclick = async () => {
+  try {
+    await saveNow();
+    const root = await storage.chooseVault();
+    if (root === null) return;
+    closeNote();
+    expanded.clear();
+    saveExpanded();
+    localStorage.removeItem("doppo:last");
+    targetFolder = "";
+    await showVaultLocation();
+    await refreshTree();
+  } catch (err) {
+    showError(err);
+  }
+};
+
+// ---------- nota rápida ----------
+
+/** Nota nova em "Rápidas/", com data e hora no nome, sem perguntar nada. */
+async function quickNote() {
+  try {
+    await saveNow();
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const time = `${pad(now.getHours())}h${pad(now.getMinutes())}`;
+    await refreshTree();
+    const path = uniquePath(`Rápidas/${day} ${time}.md`);
+    await storage.writeNote(path, `# Nota rápida ${pad(now.getDate())}/${pad(now.getMonth() + 1)} ${time}\n\n`);
+    await refreshTree();
+    mode = "edit";
+    await openNote(path);
+    editor.cursorToEnd();
+  } catch (err) {
+    showError(err);
+  }
+}
+
+storage.onQuickNote(quickNote);
 
 // ---------- busca ----------
 
@@ -444,7 +660,10 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   const key = e.key.toLowerCase();
-  if (key === "n") {
+  if (key === "n" && e.shiftKey) {
+    e.preventDefault();
+    quickNote();
+  } else if (key === "n") {
     e.preventDefault();
     newNote();
   } else if (key === "p" || key === "k") {
@@ -470,7 +689,8 @@ window.addEventListener("beforeunload", () => {
 
 (async () => {
   try {
-    $("vault-location").textContent = `Notas em: ${await storage.location()}`;
+    await showVaultLocation();
+    btnVault.hidden = !(await storage.canChooseVault());
     await refreshTree();
     const last = localStorage.getItem("doppo:last");
     if (last && exists(last)) await openNote(last);

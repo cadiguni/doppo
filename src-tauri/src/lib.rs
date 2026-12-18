@@ -5,20 +5,88 @@
 //! separador, e recusam qualquer caminho que tente sair dele.
 
 mod vault;
+mod watcher;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use tauri::{Manager, State};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State};
 use vault::{Entry, NoteContent, Vault};
+
+/// Argumento de linha de comando que abre o Doppo já numa nota rápida.
+/// Útil para criar um atalho de teclado no GNOME/KDE (Wayland).
+const QUICK_NOTE_ARG: &str = "--nota-rapida";
 
 struct AppState {
     vault: Mutex<Vault>,
+    /// Mantém o watcher vivo; trocar o valor para de observar a pasta antiga.
+    watcher: Mutex<Option<notify::RecommendedWatcher>>,
+    /// Ação pedida na linha de comando, entregue à interface quando ela carrega.
+    startup_action: Mutex<Option<String>>,
+}
+
+/// Preferências salvas em `~/.config/dev.cadiguni.doppo/config.json`.
+#[derive(Default, Serialize, Deserialize)]
+struct Config {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    vault: Option<PathBuf>,
+}
+
+fn config_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|d| d.join("config.json"))
+}
+
+fn load_config(app: &AppHandle) -> Config {
+    config_path(app)
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_config(app: &AppHandle, config: &Config) -> std::io::Result<()> {
+    let path = config_path(app)
+        .ok_or_else(|| std::io::Error::other("pasta de configuração indisponível"))?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, serde_json::to_string_pretty(config)?)
+}
+
+fn start_watcher(app: &AppHandle, state: &AppState, root: &Path) {
+    // Primeiro solta o antigo, depois liga o novo.
+    let mut slot = state.watcher.lock().unwrap_or_else(|e| e.into_inner());
+    *slot = None;
+    match watcher::watch(app.clone(), root.to_path_buf()) {
+        Ok(w) => *slot = Some(w),
+        // Sem watcher o app funciona igual, só não percebe mudanças externas.
+        Err(e) => eprintln!("doppo: não deu para observar {}: {e}", root.display()),
+    }
+}
+
+/// Traz a janela para a frente.
+fn show_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+fn quick_note(app: &AppHandle) {
+    show_window(app);
+    let _ = app.emit("quick-note", ());
 }
 
 type CmdResult<T> = Result<T, String>;
 
-fn with_vault<T>(state: &State<AppState>, f: impl FnOnce(&Vault) -> std::io::Result<T>) -> CmdResult<T> {
+fn with_vault<T>(
+    state: &State<AppState>,
+    f: impl FnOnce(&Vault) -> std::io::Result<T>,
+) -> CmdResult<T> {
     let vault = state.vault.lock().map_err(|e| e.to_string())?;
     f(&vault).map_err(|e| e.to_string())
 }
@@ -26,6 +94,30 @@ fn with_vault<T>(state: &State<AppState>, f: impl FnOnce(&Vault) -> std::io::Res
 #[tauri::command]
 fn vault_root(state: State<AppState>) -> CmdResult<String> {
     with_vault(&state, |v| Ok(v.root().to_string_lossy().into_owned()))
+}
+
+/// Troca a pasta do cofre e lembra a escolha.
+#[tauri::command]
+fn choose_vault(app: AppHandle, state: State<AppState>, path: String) -> CmdResult<String> {
+    let vault = Vault::open(PathBuf::from(&path)).map_err(|e| e.to_string())?;
+    let root = vault.root().to_path_buf();
+    let mut config = load_config(&app);
+    config.vault = Some(root.clone());
+    save_config(&app, &config).map_err(|e| e.to_string())?;
+    *state.vault.lock().map_err(|e| e.to_string())? = vault;
+    start_watcher(&app, &state, &root);
+    Ok(root.to_string_lossy().into_owned())
+}
+
+/// `DOPPO_VAULT` tem prioridade sobre a escolha feita na interface.
+#[tauri::command]
+fn vault_from_env() -> bool {
+    std::env::var("DOPPO_VAULT").is_ok_and(|d| !d.is_empty())
+}
+
+#[tauri::command]
+fn take_startup_action(state: State<AppState>) -> Option<String> {
+    state.startup_action.lock().ok()?.take()
 }
 
 #[tauri::command]
@@ -65,13 +157,17 @@ fn all_notes(state: State<AppState>) -> CmdResult<Vec<NoteContent>> {
 
 /// Pasta padrão do cofre:
 /// - `DOPPO_VAULT`, se definida;
+/// - a pasta escolhida na interface (config.json);
 /// - no desktop, `~/Doppo`;
 /// - no Android, a pasta de dados do app.
-fn default_vault_dir(app: &tauri::App) -> PathBuf {
-    if let Ok(dir) = std::env::var("DOPPO_VAULT") {
-        if !dir.is_empty() {
-            return PathBuf::from(dir);
-        }
+fn default_vault_dir(app: &AppHandle) -> PathBuf {
+    if let Ok(dir) = std::env::var("DOPPO_VAULT")
+        && !dir.is_empty()
+    {
+        return PathBuf::from(dir);
+    }
+    if let Some(dir) = load_config(app).vault {
+        return dir;
     }
     #[cfg(desktop)]
     if let Ok(home) = app.path().home_dir() {
@@ -83,17 +179,87 @@ fn default_vault_dir(app: &tauri::App) -> PathBuf {
         .unwrap_or_else(|_| PathBuf::from("Doppo"))
 }
 
+fn open_vault(app: &AppHandle) -> std::io::Result<Vault> {
+    let dir = default_vault_dir(app);
+    match Vault::open(dir.clone()) {
+        Ok(v) => Ok(v),
+        Err(e) => {
+            // Pasta escolhida sumiu ou ficou sem permissão (ex.: pendrive): volta ao padrão.
+            eprintln!("doppo: não deu para abrir {}: {e}", dir.display());
+            let mut config = load_config(app);
+            if config.vault.take().is_none() {
+                return Err(e);
+            }
+            let _ = save_config(app, &config);
+            Vault::open(default_vault_dir(app))
+        }
+    }
+}
+
+#[cfg(desktop)]
+fn setup_global_shortcut(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    use tauri_plugin_global_shortcut::{
+        Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
+    };
+
+    let quick = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN);
+    app.handle().plugin(
+        tauri_plugin_global_shortcut::Builder::new()
+            .with_handler(move |app, shortcut, event| {
+                if shortcut == &quick && event.state() == ShortcutState::Pressed {
+                    quick_note(app);
+                }
+            })
+            .build(),
+    )?;
+    app.global_shortcut().register(quick)?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // Abrir o Doppo de novo (ex.: `doppo --nota-rapida` num atalho do sistema)
+    // reaproveita a janela que já está aberta.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        if argv.iter().any(|a| a == QUICK_NOTE_ARG) {
+            quick_note(app);
+        } else {
+            show_window(app);
+        }
+    }));
+
+    builder
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let dir = default_vault_dir(app);
-            let vault = Vault::open(dir)?;
-            app.manage(AppState { vault: Mutex::new(vault) });
+            let handle = app.handle().clone();
+            let vault = open_vault(&handle)?;
+            let root = vault.root().to_path_buf();
+            let startup_action = std::env::args()
+                .any(|a| a == QUICK_NOTE_ARG)
+                .then(|| "quick-note".to_string());
+            app.manage(AppState {
+                vault: Mutex::new(vault),
+                watcher: Mutex::new(None),
+                startup_action: Mutex::new(startup_action),
+            });
+            start_watcher(&handle, &app.state::<AppState>(), &root);
+
+            // No Wayland o atalho global costuma não funcionar; aí vale o
+            // atalho do sistema chamando `doppo --nota-rapida`.
+            #[cfg(desktop)]
+            if let Err(e) = setup_global_shortcut(app) {
+                eprintln!("doppo: atalho global Ctrl+Alt+N indisponível: {e}");
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             vault_root,
+            choose_vault,
+            vault_from_env,
+            take_startup_action,
             list_tree,
             read_note,
             write_note,
