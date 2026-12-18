@@ -34,7 +34,10 @@ struct Config {
 }
 
 fn config_path(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join("config.json"))
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|d| d.join("config.json"))
 }
 
 fn load_config(app: &AppHandle) -> Config {
@@ -45,7 +48,8 @@ fn load_config(app: &AppHandle) -> Config {
 }
 
 fn save_config(app: &AppHandle, config: &Config) -> std::io::Result<()> {
-    let path = config_path(app).ok_or_else(|| std::io::Error::other("pasta de configuração indisponível"))?;
+    let path = config_path(app)
+        .ok_or_else(|| std::io::Error::other("pasta de configuração indisponível"))?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -79,7 +83,10 @@ fn quick_note(app: &AppHandle) {
 
 type CmdResult<T> = Result<T, String>;
 
-fn with_vault<T>(state: &State<AppState>, f: impl FnOnce(&Vault) -> std::io::Result<T>) -> CmdResult<T> {
+fn with_vault<T>(
+    state: &State<AppState>,
+    f: impl FnOnce(&Vault) -> std::io::Result<T>,
+) -> CmdResult<T> {
     let vault = state.vault.lock().map_err(|e| e.to_string())?;
     f(&vault).map_err(|e| e.to_string())
 }
@@ -191,7 +198,9 @@ fn open_vault(app: &AppHandle) -> std::io::Result<Vault> {
 
 #[cfg(desktop)]
 fn setup_global_shortcut(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+    use tauri_plugin_global_shortcut::{
+        Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
+    };
 
     let quick = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN);
     app.handle().plugin(

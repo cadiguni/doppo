@@ -57,7 +57,12 @@ pub fn watch(app: AppHandle, root: PathBuf) -> notify::Result<notify::Recommende
                 }
             }
             if !changed.is_empty() {
-                let _ = app.emit("vault-changed", VaultChanged { paths: changed.into_iter().collect() });
+                let _ = app.emit(
+                    "vault-changed",
+                    VaultChanged {
+                        paths: changed.into_iter().collect(),
+                    },
+                );
             }
         }
     });

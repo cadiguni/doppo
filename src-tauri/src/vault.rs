@@ -75,7 +75,10 @@ impl Vault {
                 Component::Normal(c) => {
                     let s = c.to_string_lossy();
                     if s.starts_with('.') {
-                        return Err(Error::new(ErrorKind::InvalidInput, "nomes ocultos não são permitidos"));
+                        return Err(Error::new(
+                            ErrorKind::InvalidInput,
+                            "nomes ocultos não são permitidos",
+                        ));
                     }
                     out.push(c)
                 }
@@ -89,7 +92,10 @@ impl Vault {
     /// estiver fora do cofre ou dentro de algo oculto (`.git`, `.obsidian`...).
     pub fn visible_rel(&self, abs: &Path) -> Option<String> {
         let rest = abs.strip_prefix(&self.root).ok()?;
-        if rest.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) {
+        if rest
+            .components()
+            .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+        {
             return None;
         }
         Some(self.rel(abs))
@@ -167,10 +173,16 @@ impl Vault {
         let from = self.resolve(from)?;
         let to = self.resolve(to)?;
         if to.starts_with(&from) {
-            return Err(Error::new(ErrorKind::InvalidInput, "não dá para mover uma pasta para dentro dela mesma"));
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "não dá para mover uma pasta para dentro dela mesma",
+            ));
         }
         if to.exists() {
-            return Err(Error::new(ErrorKind::AlreadyExists, "já existe um item com esse nome"));
+            return Err(Error::new(
+                ErrorKind::AlreadyExists,
+                "já existe um item com esse nome",
+            ));
         }
         if let Some(parent) = to.parent() {
             fs::create_dir_all(parent)?;
@@ -242,7 +254,10 @@ mod tests {
         let tree = v.list_tree().unwrap();
         let names: Vec<_> = tree.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(names, ["Linux", "Vazia", "Bem-vindo.md"]);
-        assert_eq!(tree[0].children[0].children[0].path, "Linux/Comandos/rede.md");
+        assert_eq!(
+            tree[0].children[0].children[0].path,
+            "Linux/Comandos/rede.md"
+        );
         assert_eq!(v.all_notes().unwrap().len(), 2);
         fs::remove_dir_all(dir).unwrap();
     }
@@ -279,7 +294,10 @@ mod tests {
     fn caminhos_visiveis_para_o_watcher() {
         let (v, dir) = temp_vault();
         let root = v.root().to_path_buf();
-        assert_eq!(v.visible_rel(&root.join("Linux/rede.md")).as_deref(), Some("Linux/rede.md"));
+        assert_eq!(
+            v.visible_rel(&root.join("Linux/rede.md")).as_deref(),
+            Some("Linux/rede.md")
+        );
         assert_eq!(v.visible_rel(&root.join(".git/index")), None);
         assert_eq!(v.visible_rel(&root.join("A/.obsidian/x.json")), None);
         assert_eq!(v.visible_rel(Path::new("/etc/passwd")), None);
