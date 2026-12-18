@@ -36,17 +36,19 @@ Princípios que valem para tudo:
 - [x] Sync automático opcional (ao abrir, ao fechar, a cada X minutos)
 - [x] Tratamento de conflitos simples (manter as duas versões e avisar)
 - [x] Configuração de remoto e credenciais (SSH ou token)
-- Usa o `git` do sistema (chaves SSH e credenciais de sempre). No Android isso não existe: a v0.4 vai precisar de outra via (libgit2/gitoxide).
+- Usa o `git` do sistema (chaves SSH e credenciais de sempre). No Android (e no PC sem `git`) usa a libgit2 embutida (v0.4).
 
 ## v0.4 — Android de verdade
 
-- [ ] Estágio `android` no Dockerfile (SDK + NDK) para gerar o APK em container
-
-- [ ] Build e teste do APK
-- [ ] Escolher pasta no armazenamento do celular
-- [ ] Sync Git no Android (sem `git` no sistema: libgit2 ou gitoxide)
-- [ ] Compartilhar texto de outros apps para o Doppo (vira nota)
-- [ ] Ajustes de toque: deslizar para abrir a lateral, botões maiores
+- [x] Estágio `android` no Dockerfile (SDK + NDK) para gerar o APK em container
+- [x] Build do APK (aarch64, armv7, x86_64), assinado com uma chave fixa para atualizar sem desinstalar
+- [x] Escolher pasta no armazenamento do celular (ex.: `Documents/Doppo`, com "acesso a todos os arquivos")
+- [x] Sync Git no Android com a libgit2 embutida (HTTPS + token); também vale no PC sem `git`
+- [x] Compartilhar texto de outros apps para o Doppo (vira nota em `Compartilhadas/`)
+- [x] Ajustes de toque: deslizar da borda para abrir a lateral, botões e campos maiores, respeitar barras do sistema
+- [x] Sync ao sair do app e ao voltar (no celular o app não "fecha")
+- [ ] Botão "voltar" do Android fechar a lateral / diálogos antes de sair do app
+- [ ] Mover notas pelo toque (arrastar e soltar não funciona em tela de toque)
 
 ## v0.5 — Migração
 

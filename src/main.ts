@@ -5,7 +5,7 @@ import { setupHelp } from "./help";
 import { createEditor } from "./editor";
 import { toggleTask } from "./tasks";
 import { setupSync } from "./sync";
-import { isAndroid, needsFilesAccess, onSharedText, requestFilesAccess, setupSwipe, suggestedVault } from "./android";
+import { isAndroid, needsFilesAccess, onBackButton, onSharedText, requestFilesAccess, setupSwipe, suggestedVault } from "./android";
 
 // ---------- elementos ----------
 
@@ -685,6 +685,34 @@ const help = setupHelp($("help"), $("help-body"), $("help-close"));
 $("btn-help").onclick = () => help.open();
 $("btn-menu").onclick = () => app.classList.toggle("show-sidebar");
 setupSwipe(app);
+
+// "Voltar" do Android: fecha o que estiver por cima; numa nota, volta para a lista.
+onBackButton(() => {
+  if (!menuEl.hidden) {
+    hideMenu();
+    return true;
+  }
+  for (const id of ["help", "sync-dialog", "search", "dialog"]) {
+    const el = $(id);
+    if (!el.hidden) {
+      // Os diálogos já fecham com Esc; reaproveita isso.
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      if (el.hidden) return true;
+      el.hidden = true;
+      return true;
+    }
+  }
+  if (app.classList.contains("show-sidebar")) {
+    app.classList.remove("show-sidebar");
+    return true;
+  }
+  if (currentPath && window.matchMedia("(max-width: 720px)").matches) {
+    saveNow();
+    app.classList.add("show-sidebar");
+    return true;
+  }
+  return false;
+});
 btnToggle.onclick = () => setMode(mode === "edit" ? "preview" : "edit");
 
 // Clicar no vazio da árvore volta o alvo para a raiz.

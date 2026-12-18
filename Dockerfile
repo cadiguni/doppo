@@ -101,14 +101,20 @@ RUN curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-
  && $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install \
       "platform-tools" "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" "ndk;${ANDROID_NDK}" > /dev/null
 RUN rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+# A OpenSSL embutida (para o sync no Android) procura um "<alvo>-ranlib"; o NDK só tem o llvm-ranlib.
+ENV RANLIB_aarch64_linux_android=${NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib \
+    RANLIB_armv7_linux_androideabi=${NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib \
+    RANLIB_x86_64_linux_android=${NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib \
+    RANLIB_i686_linux_android=${NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib
 
 # ---------- Android: build do APK ----------
 FROM android-dev AS android-build
 # aarch64 = quase todo celular atual; armv7 = celulares antigos; x86_64 = emulador.
 ARG ANDROID_TARGETS="aarch64 armv7 x86_64"
 COPY . .
-RUN --mount=type=cache,target=/app/src-tauri/target \
-    --mount=type=cache,target=/root/.gradle \
+# Sem cache do target/: o build.rs do Tauri precisa rodar para gerar os
+# arquivos do Gradle (tauri.settings.gradle etc.) com os caminhos deste container.
+RUN --mount=type=cache,target=/root/.gradle \
     --mount=type=secret,id=keystore \
     --mount=type=secret,id=keystore_pass \
     if [ -s /run/secrets/keystore ]; then \

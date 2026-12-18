@@ -67,11 +67,21 @@ fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for c in data.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -94,11 +104,14 @@ impl<'a> LibGit<'a> {
         Repository::open(self.dir).ok()
     }
 
-
     pub fn remote_url(&self) -> Option<String> {
         let repo = self.open()?;
         let remote = repo.find_remote(REMOTE).ok()?;
-        remote.url().ok().map(str::to_string).filter(|s| !s.is_empty())
+        remote
+            .url()
+            .ok()
+            .map(str::to_string)
+            .filter(|s| !s.is_empty())
     }
 
     /// Abre o repositório do cofre, criando se ainda não existir.
@@ -291,11 +304,18 @@ impl<'a> LibGit<'a> {
                 .map_err(err)?;
             return Ok(count_files(&theirs.tree().map_err(err)?));
         };
-        if ours.id() == theirs_id || repo.graph_descendant_of(ours.id(), theirs_id).map_err(err)? {
+        if ours.id() == theirs_id
+            || repo
+                .graph_descendant_of(ours.id(), theirs_id)
+                .map_err(err)?
+        {
             return Ok(0); // já temos tudo
         }
 
-        let new_id = if repo.graph_descendant_of(theirs_id, ours.id()).map_err(err)? {
+        let new_id = if repo
+            .graph_descendant_of(theirs_id, ours.id())
+            .map_err(err)?
+        {
             theirs_id // avanço rápido
         } else {
             let ancestor = match repo.merge_base(ours.id(), theirs_id) {
@@ -352,11 +372,7 @@ impl<'a> LibGit<'a> {
     }
 
     /// Mesma regra do sync com o `git`: local fica no lugar, remota vira cópia.
-    fn resolve_conflicts(
-        &self,
-        index: &mut Index,
-        stamp: &str,
-    ) -> SyncResult<Vec<String>> {
+    fn resolve_conflicts(&self, index: &mut Index, stamp: &str) -> SyncResult<Vec<String>> {
         let list: Vec<git2::IndexConflict> = index
             .conflicts()
             .map_err(err)?
@@ -565,14 +581,23 @@ mod tests {
         write(&b, "Pasta/Nota.md", "versão de B\n");
         LibGit::new(&a, None).sync("s3").unwrap();
         let r = LibGit::new(&b, None).sync("2026-12-18 21h30").unwrap();
-        assert_eq!(r.conflicts, vec!["Pasta/Nota (conflito 2026-12-18 21h30).md"]);
+        assert_eq!(
+            r.conflicts,
+            vec!["Pasta/Nota (conflito 2026-12-18 21h30).md"]
+        );
         assert!(r.pushed);
         assert_eq!(read(&b, "Pasta/Nota.md"), "versão de B\n");
-        assert_eq!(read(&b, "Pasta/Nota (conflito 2026-12-18 21h30).md"), "versão de A\n");
+        assert_eq!(
+            read(&b, "Pasta/Nota (conflito 2026-12-18 21h30).md"),
+            "versão de A\n"
+        );
 
         LibGit::new(&a, None).sync("s5").unwrap();
         assert_eq!(read(&a, "Pasta/Nota.md"), "versão de B\n");
-        assert_eq!(read(&a, "Pasta/Nota (conflito 2026-12-18 21h30).md"), "versão de A\n");
+        assert_eq!(
+            read(&a, "Pasta/Nota (conflito 2026-12-18 21h30).md"),
+            "versão de A\n"
+        );
     }
 
     #[test]

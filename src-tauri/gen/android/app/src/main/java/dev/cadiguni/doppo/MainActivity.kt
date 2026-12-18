@@ -10,6 +10,7 @@ import android.os.Environment
 import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -43,9 +44,23 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  // O "voltar" do Android é tratado pela interface (fecha diálogo, volta para a lista).
+  override val handleBackNavigation: Boolean = false
+
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
     webView.addJavascriptInterface(Bridge(), "DoppoAndroid")
+    onBackPressedDispatcher.addCallback(
+      this,
+      object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+          webView.evaluateJavascript("window.doppoBack ? window.doppoBack() : false") { handled ->
+            // Nada para fechar: vai para o fundo (sem matar o app, como o "voltar" da tela inicial).
+            if (handled != "true") moveTaskToBack(true)
+          }
+        }
+      },
+    )
   }
 
   private fun takeShare(intent: Intent?): Boolean {

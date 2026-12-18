@@ -13,7 +13,14 @@ interface AndroidBridge {
 declare global {
   interface Window {
     DoppoAndroid?: AndroidBridge;
+    /** Chamado pelo botão "voltar" do Android. Retorna se fechou algo. */
+    doppoBack?: () => boolean;
   }
+}
+
+/** Define o que o "voltar" do Android faz. */
+export function onBackButton(handler: () => boolean) {
+  window.doppoBack = handler;
 }
 
 const bridge = () => window.DoppoAndroid;
