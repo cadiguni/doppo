@@ -29,12 +29,14 @@
           <span id="save-status" class="muted"></span>
           <div class="actions">
             <button id="btn-toggle" title="Editor / prévia (Ctrl+E)" disabled>Prévia</button>
+            <button id="btn-help" title="Guia de Markdown e atalhos (Ctrl+/)">?</button>
           </div>
         </header>
         <textarea id="editor" spellcheck="false" placeholder="Escreva em Markdown..." hidden></textarea>
         <article id="preview" class="markdown" hidden></article>
         <div id="empty" class="empty">
           <p>Abra uma nota na lateral ou crie uma com <kbd>Ctrl</kbd>+<kbd>N</kbd>.</p>
+          <p>Primeira vez com Markdown? Veja o guia rápido com <kbd>Ctrl</kbd>+<kbd>/</kbd> ou no botão <strong>?</strong>.</p>
         </div>
       </main>
     </div>
@@ -55,6 +57,16 @@
           <button type="submit" id="dialog-ok" class="primary">OK</button>
         </div>
       </form>
+    </div>
+
+    <div id="help" class="overlay" hidden>
+      <div class="panel help-panel" role="dialog" aria-labelledby="help-title">
+        <header class="help-header">
+          <strong id="help-title">Guia rápido</strong>
+          <button id="help-close" title="Fechar (Esc)">✕</button>
+        </header>
+        <div id="help-body" class="help-body"></div>
+      </div>
     </div>
 
     <ul id="context-menu" class="menu" hidden></ul>

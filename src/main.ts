@@ -1,6 +1,7 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { storage, type Entry, type NoteContent } from "./storage";
+import { setupHelp } from "./help";
 
 // ---------- elementos ----------
 
@@ -416,6 +417,8 @@ searchEl.addEventListener("click", (e) => {
 $("btn-new-note").onclick = () => newNote();
 $("btn-new-folder").onclick = () => newFolder();
 $("btn-search").onclick = () => openSearch();
+const help = setupHelp($("help"), $("help-body"), $("help-close"));
+$("btn-help").onclick = () => help.open();
 $("btn-menu").onclick = () => app.classList.toggle("show-sidebar");
 btnToggle.onclick = () => setMode(mode === "edit" ? "preview" : "edit");
 
@@ -431,6 +434,11 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
+  if (e.key === "F1") {
+    e.preventDefault();
+    help.toggle();
+    return;
+  }
   if (!(e.ctrlKey || e.metaKey)) {
     if (e.key === "Escape") hideMenu();
     return;
@@ -445,6 +453,9 @@ document.addEventListener("keydown", (e) => {
   } else if (key === "e" && currentPath) {
     e.preventDefault();
     setMode(mode === "edit" ? "preview" : "edit");
+  } else if (key === "/") {
+    e.preventDefault();
+    help.toggle();
   } else if (key === "s") {
     e.preventDefault();
     saveNow();
